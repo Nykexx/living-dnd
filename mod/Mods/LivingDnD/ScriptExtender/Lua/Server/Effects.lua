@@ -150,8 +150,11 @@ end
 
 function ConfirmDeal(char)
     local d = deals[char]
+    local fine, guard = FineFor(char)
+    if fine then d = { npc = guard, amount = fine, purpose = "fine", at = Now() } end
     deals[char] = nil
-    if not d or Now() - d.at > 60000 or Yes(Osi.IsDead(d.npc)) or not Within(char, d.npc, RADIUS.shout) then return end
+    if not d or Now() - d.at > 60000 then return end
+    if not fine and (Yes(Osi.IsDead(d.npc)) or not Within(char, d.npc, RADIUS.shout)) then return end
     local before = Osi.UserGetGold(char) or 0
     if before < d.amount then return Tell({ kind = "info", text = "Не хватает золота." }) end
     Osi.UserAddGold(char, -d.amount)
@@ -159,6 +162,7 @@ function ConfirmDeal(char)
         if (Osi.UserGetGold(char) or 0) > before - d.amount then
             return Log("золото не списалось, сделка отменена")
         end
+        if d.purpose == "fine" then return Release(char, "штраф уплачен") end
         AddFact(d.npc, NameOf(char) .. " заплатил " .. d.amount .. " зм")
         Deed(char, "Взятки и откупы", "платит " .. d.amount .. " зм: " .. NameOf(d.npc))
         if d.purpose == "truce" then Truce(d.npc, char) else ApplyMood(d.npc, char, -2) end

@@ -65,7 +65,8 @@ local function describe(guid, char)
 end
 
 -- Действия, доступные NPC прямо сейчас. Всё остальное из ответа ИИ отбрасывается.
-local function allowedFor(npc, s, kind, success)
+local function allowedFor(guid, char, npc, s, kind, extra)
+    local success = extra and extra.success
     local a = {}
     if npc.companion then return a end
     if kind == "overheard" then
@@ -83,18 +84,28 @@ local function allowedFor(npc, s, kind, success)
         a.alarm = true
         if npc.trader then a.discount = success or nil end
         if s.case then a.accuse, a.clear = true, true end
+        a.arrest = CanArrest(guid, char) or nil
+        if kind ~= "event" and IsAdult(guid) and not FineFor(char) then
+            local love = LoveOf(guid, char)
+            a.flirt = love.refusals < 2 or nil
+            -- только после успешного обаяния и настоящей симпатии, не из страха и не за деньги
+            a.night = success and (extra.skill == "Persuasion" or extra.skill == "Performance") and love.points >= 5
+                and love.refusals < 2 or nil
+        end
     end
     return a
 end
 
 function AskNpc(guid, talk, extra)
     local char, s = talk.chars[1], StateOf(guid)
+    for _, c in ipairs(talk.chars) do Meet(guid, c) end
     local npc, region = describe(guid, char), Osi.GetRegion(char)
     local kind = extra and extra.kind or "speech"
-    local allowed = allowedFor(npc, s, kind, extra and extra.success)
+    local allowed = allowedFor(guid, char, npc, s, kind, extra)
     local req = { kind = kind, region = region, npc = npc, lines = talk.lines, events = EventsNear(guid),
         facts = s.facts, turns = s.turns, rumors = Vars().rumors[region] or {}, seen = s.seen, case = s.case, allowed = {}, others = {},
-        trade = npc.trader and s.trade and s.trade[char] or nil }
+        trade = npc.trader and s.trade and s.trade[char] or nil,
+        romance = allowed.flirt and LoveOf(guid, char) or nil }
     local described = {}
     req.heroes = {}
     for _, c in ipairs(talk.chars) do
@@ -134,6 +145,12 @@ local function act(guid, char, a, w)
         Tell({ kind = "info", text = NameOf(guid) .. " теряет самообладание." })
     elseif kind == "alarm" or kind == "accuse" then
         RaiseAlarm(guid, char, kind == "accuse")
+    elseif kind == "arrest" then
+        if CanArrest(guid, char) then Arrest(guid, char) end
+    elseif kind == "flirt" then
+        Flirt(guid, char, action.amount)
+    elseif kind == "night" then
+        Night(guid, char)
     elseif kind == "clear" then
         StateOf(guid).case = nil
     elseif kind == "report" then
@@ -185,6 +202,7 @@ function HandleNpc(guid, w, a)
     act(guid, char, a, w)
     if w.success then
         CancelReport(guid)
+        ReleaseBy(guid, char)
         local s = StateOf(guid)
         -- уже готов был напасть, но его уговорили или запугали
         if wasHot and not Vars().truce[guid] and not IsBoss(guid) and not Yes(Osi.IsInCombat(guid)) then

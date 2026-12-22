@@ -34,7 +34,7 @@ end
 -- Всё, что должно откатываться вместе с сохранением, лежит здесь.
 function Vars()
     local p = PersistentVars
-    for _, k in ipairs({ "npc", "protect", "rumors", "quests", "truce", "journal", "xpPaid", "boss", "looks" }) do p[k] = p[k] or {} end
+    for _, k in ipairs({ "npc", "protect", "rumors", "quests", "truce", "journal", "xpPaid", "boss", "looks", "jail", "wanted" }) do p[k] = p[k] or {} end
     return p
 end
 
@@ -97,7 +97,7 @@ function IsBoss(guid)
     return false
 end
 
-local function isControlled(guid) -- управляется живым игроком
+function IsControlled(guid) -- управляется живым игроком
     if not Yes(Osi.IsPlayer(guid)) then return false end
     if not COMPANIONS[guid] then return true end
     local uid = Osi.GetReservedUserID(guid)
@@ -106,7 +106,7 @@ end
 
 function CanTalk(guid)
     return Yes(Osi.IsCharacter(guid)) and not Yes(Osi.IsDead(guid)) and Yes(Osi.IsOnStage(guid))
-        and not isControlled(guid) and not Yes(Osi.IsSummon(guid)) and not Yes(Osi.IsSpeakerReserved(guid))
+        and not IsControlled(guid) and not Yes(Osi.IsSummon(guid)) and not Yes(Osi.IsSpeakerReserved(guid))
 end
 
 local function positionOf(entity)
@@ -165,8 +165,20 @@ function HeroLook(char)
     end)
     read("armor", function()
         local item = Osi.GetEquippedItem(char, "Breast")
-        return item and NameOf(item) or "без доспеха"
+        return item and NameOf(item)
     end)
+    read("naked", function() return IsNaked(char) or nil end)
+    read("hair", function() -- название цвета, например "Ярко-розовый"
+        return Ext.StaticData.Get(e.CharacterCreationAppearance.HairColor, "CharacterCreationHairColor").DisplayName:Get()
+    end)
+    read("tattoo", function()
+        for _, el in ipairs(e.CharacterCreationAppearance.Elements) do
+            local m = Ext.StaticData.Get(el.Material, "CharacterCreationAppearanceMaterial")
+            if m and string.find(tostring(m.MaterialTypeName) .. tostring(m.MaterialType), "Tattoo") then return true end
+        end
+    end)
+    read("arrested", function() return FineFor(char) and true or nil end)
+    read("wanted", function() return Vars().wanted[char] end)
     return look
 end
 

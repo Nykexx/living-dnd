@@ -60,9 +60,10 @@ function person(g, name, x, player, tpl, enemy, faction)
   people[g] = {enemy = enemy, faction = faction or name, name = name, player = player, dead = 0, combat = 0,
     e = {Data = {StatsId = "s"}, CreateComponent = function(self, n) self[n] = {} end, Uuid = {EntityUuid = g}, Transform = {Transform = {Translate = {x, 0, 0}}}, ServerCharacter = {Template = {Name = tpl or "GOB_X"}}}}
 end
+people.armor = {name = "Кольчуга"}
 local function P(g) return people[string.sub(g, -36)] end
 Ext.Entity.Get = function(g) return P(g).e end
-Ext.Entity.GetAllEntitiesWithComponent = function() local o = {}; for _, p in pairs(people) do table.insert(o, p.e) end; return o end
+Ext.Entity.GetAllEntitiesWithComponent = function() local o = {}; for _, p in pairs(people) do if p.e then table.insert(o, p.e) end end; return o end
 users = {}
 Osi = setmetatable({
   GetDisplayName = function(g) return g end, ResolveTranslatedString = function(g) return P(g).name end,
@@ -70,7 +71,10 @@ Osi = setmetatable({
   IsDead = function(g) return P(g).dead end, IsPlayer = function(g) return P(g).player and 1 or 0 end,
   IsCharacter = function() return 1 end, IsOnStage = function() return 1 end, HasLineOfSight = function() return 1 end,
   IsInCombat = function(g) return P(g).combat end, GetHitpointsPercentage = function() return 100.0 end,
-  GetRace = function() return "Goblin" end, GetGender = function() return "Male" end, GetLevel = function() return 1 end, GetRegion = function() return "WLD_Main_A" end,
+  GetRace = function(g) return P(g).race or "Human" end,
+  GetArmourSet = function() return 0 end, GetEquippedItem = function(g) if not P(g).naked then return "armor" end end,
+  GetPosition = function(g) return table.unpack(P(g).e.Transform.Transform.Translate) end,
+  TeleportToPosition = function(g, x, y, z) P(g).e.Transform.Transform.Translate = {x, y, z} end, GetGender = function() return "Male" end, GetLevel = function() return 1 end, GetRegion = function() return "WLD_Main_A" end,
   GetDistanceTo = function(a, b) return math.abs(P(a).e.Transform.Transform.Translate[1] - P(b).e.Transform.Transform.Translate[1]) end,
   Random = function() return die - 1 end, CalculatePassiveSkill = function() return 13 end,
   GetHostCharacter = function() return users[65537] end,
@@ -146,6 +150,10 @@ class Game:
         self.lua.execute((LUA / "BootstrapServer.lua").read_text("utf-8"))
         self.lua.globals().subs.SessionLoaded()
         return self
+
+    def no_hails(self, guid):
+        for h in (HERO, PAL):
+            self.lua.execute(f'local s = StateOf("{guid}"); s.noticed = s.noticed or {{}}; s.noticed["hail{h}"] = true')
 
     def add(self, guid, name, x, player=None, tpl=None, enemy=None, faction=None):
         self.lua.globals().person(guid, name, x, player, tpl, enemy, faction)
@@ -336,7 +344,7 @@ def test_pak_readable():
     for i in range(n):
         name, lo, hi, part, fl, sz, un = struct.unpack_from("<256sIHBBII", table, i * 272)
         names[name.rstrip(b"\0").decode()] = d[lo:lo + sz]
-    assert names["Mods/LivingDnD/meta.lsx"] == (ROOT / "mod/Mods/LivingDnD/meta.lsx").read_bytes() and n == 12
+    assert names["Mods/LivingDnD/meta.lsx"] == (ROOT / "mod/Mods/LivingDnD/meta.lsx").read_bytes() and n == 13
 
 
 GOB2, BOSS = "20000000-0000-0000-0000-000000000003", "20000000-0000-0000-0000-000000000004"
@@ -503,6 +511,7 @@ def test_haggle_discount_and_bribe():
 
 def test_corpse_investigation():
     g = Game().server()
+    g.no_hails(GOB)
     g.add(STORY, "Крестьянин", 60)
     g.lua.globals().people[HERO].e.Transform.Transform.Translate[1] = 60
     g.fire("KilledBy", STORY, HERO, HERO, 0)
@@ -558,7 +567,7 @@ def test_npc_sees_heroes():
     reply()
     g.lua.globals().Channels.Speech.h(g.lua.table_from({"text": "Здорово!", "look": "толстый, усатый"}), 65536)
     h = g.turn()[0]["heroes"]  # класса и бороды в имитации нет, это не должно мешать
-    assert h[0]["name"] == "Тав" and h[0]["race"] == "Goblin" and h[0]["about"] == "толстый, усатый" and len(h) == 1
+    assert h[0]["name"] == "Тав" and h[0]["race"] == "Human" and h[0]["about"] == "толстый, усатый" and len(h) == 1
     prompt = Fake.seen[-1]["messages"][1]["content"]
     assert "толстый, усатый" in prompt and any(t in prompt for t in __import__("brain").TEMPERS)
 
@@ -576,3 +585,113 @@ def test_hero_class_and_beard():
       end""" % HERO)
     h = to_py(g.lua.globals().HeroLook(HERO))
     assert h["class"] == "Бард" and h["beard"] and h["muscular"]
+
+
+def test_race_bias_moves_prices():
+    g = Game().server()
+    p = g.lua.globals().people
+    p[GOB].race, p[HERO].race, p[PAL].race = "Dwarf", "Lightfoot_Halfling", "HalfElf_Drow"
+    reply(), g.speak("Здорово, земляк"), g.speak("Привет", user=131072), g.turn()
+    a = g.lua.globals().attitudes
+    assert (a[GOB + HERO], a[GOB + PAL]) == (16, None)
+    bias = g.lua.globals().RaceBias
+    assert bias("dwarf", "elf") == -1 and bias("human", "drow") == -2 and bias("gnome", "halfling") == 2
+
+
+def guard_game():
+    g = Game().server()
+    g.add(GOB, "Стражник Олаф", 3, tpl="DEN_Guard")
+    g.no_hails(GOB)
+    g.lua.globals().people[HERO].naked = True
+    reply("Ты где штаны потерял?!", 1)
+    r = g.turn(7000)
+    assert "без одежды" in r[0]["what"] and r[0]["heroes"][0]["naked"] and "arrest" in r[0]["allowed"]
+    reply("Пошли в кутузку!", 1, action={"type": "arrest"})
+    g.speak("Отвали"), g.turn()
+    assert "арестован" in g.info()
+    return g
+
+
+def test_naked_arrest_jail_and_term():
+    g = guard_game()
+    g.lua.globals().advance(32000)
+    assert "под стражей" in g.info() and g.lua.globals().PersistentVars.jail[HERO]
+    g.lua.globals().people[HERO].naked = None
+    g.lua.globals().advance(185000)
+    assert "срок отбыт" in g.info() and not g.lua.globals().PersistentVars.jail[HERO]
+
+
+def test_marked_cell_fine_and_return():
+    g = guard_game()
+    g.lua.globals().people[PAL].e.Transform.Transform.Translate[1] = 80
+    g.lua.globals().MarkCell(PAL)
+    g.lua.globals().advance(32000)
+    pos = lambda: g.lua.globals().people[HERO].e.Transform.Transform.Translate[1]
+    assert pos() == 80
+    g.lua.globals().Channels.Speech.h(g.lua.table_from({"confirm": True}), 65536)
+    g.lua.globals().advance(500)
+    assert pos() == 0 and g.lua.globals().gold == 475 and "штраф уплачен" in g.info()
+
+
+def test_escape_makes_wanted_and_master_can_free():
+    g = guard_game()
+    g.lua.globals().advance(45000)
+    g.lua.globals().people[HERO].e.Transform.Transform.Translate[1] = 20
+    g.lua.globals().advance(3000)
+    assert "в бегах" in g.info() and g.lua.globals().PersistentVars.wanted[HERO]
+    g = guard_game()
+    g.lua.globals().people[HERO].naked = None
+    g.lua.globals().advance(45000)
+    g.lua.globals().die = 18
+    check(skill="SleightOfHand"), reply("Замок щёлкает.", escape=True)
+    g.speak("Мастер, вскрываю замок"), g.turn(), g.turn()
+    assert "удачный побег" in g.info() and not g.lua.globals().PersistentVars.jail[HERO]
+
+
+CHILD_TAG = """
+  Ext.StaticData.GetAll = function() return {"c", "x"} end
+  Ext.StaticData.Get = function(id) return {Name = id == "c" and "CHILD" or "HUMAN"} end
+  people["%s"].e.Tag = {Tags = {"%s"}}"""
+
+
+def test_romance_grows_and_fades_to_black():
+    g = Game().server()
+    g.lua.execute(CHILD_TAG % (GOB, "x"))
+    g.lua.globals().die = 18
+    for _ in range(3):
+        reply("Хм, а ты ничего", -1, action={"type": "flirt", "amount": 2}), g.speak("Угостить вином?")
+        assert "night" not in g.turn()[0]["allowed"]
+    check(skill="Persuasion"), reply("Пойдём наверх", action={"type": "night"})
+    g.speak("Проведём вечер вместе?"), g.turn()
+    assert "night" in g.turn()[0]["allowed"]
+    assert any(m["kind"] == "master" for m in g.said())
+
+
+def test_romance_never_by_threat_after_refusals_or_with_children():
+    g = Game().server()
+    g.lua.globals().die = 18
+    reply(), g.speak("Привет")
+    assert "flirt" not in g.turn()[0]["allowed"]  # тег ребёнка не найден: романы выключены
+    g = Game().server()
+    g.lua.execute(CHILD_TAG % (GOB, "c"))
+    reply("Отстань", action={"type": "flirt", "amount": 2}), g.speak("Привет, красавица")
+    assert "flirt" not in g.turn()[0]["allowed"] and not g.lua.globals().PersistentVars.npc[GOB].love
+    g = Game().server()
+    g.lua.execute(CHILD_TAG % (GOB, "x"))
+    g.lua.globals().LoveOf(GOB, HERO).points = 9
+    check(skill="Intimidation"), reply("Нет!", action={"type": "night"})
+    g.speak("Пойдёшь со мной, или пожалеешь"), g.turn()
+    assert "night" not in g.turn()[0]["allowed"]
+    for _ in range(2):
+        reply("Нет.", action={"type": "flirt", "amount": -2}), g.speak("Ну давай"), g.turn()
+    reply(), g.speak("А теперь?")
+    assert "flirt" not in g.turn()[0]["allowed"]
+
+
+def test_stranger_hails_once():
+    g = Game().server()
+    for i in range(3):
+        reply("Эй, куда прёте?")
+    first = g.turn(7000)
+    assert first[0]["kind"] == "event" and "окликает" in first[0]["what"]
+    assert len(g.turn(130000)) <= 1 and g.turn(130000) == []  # по разу на каждого героя

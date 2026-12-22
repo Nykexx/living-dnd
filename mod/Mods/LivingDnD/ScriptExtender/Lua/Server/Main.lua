@@ -29,6 +29,8 @@ Ext.Events.SessionLoaded:Subscribe(function()
         FlushSpies()
     end)
     Every(4000, SearchCorpses)
+    Every(6000, NoticeHeroes)
+    Every(2000, GuardPrisoners)
     Every(120000, function() -- со временем NPC остывают
         for _, s in pairs(Vars().npc) do
             s.tension = math.max(0, s.tension - 1)
@@ -70,6 +72,10 @@ end)
 Ext.RegisterConsoleCommand("dnd_master", function(_, value)
     Vars().masterSilent = value == "off"
     Log("мастер сам рассказывает: " .. tostring(value ~= "off"))
+end)
+Ext.RegisterConsoleCommand("dnd_jail", function() MarkCell(Bare(Osi.GetHostCharacter())) end)
+Ext.RegisterConsoleCommand("dnd_free", function()
+    for char in pairs(Vars().jail) do Release(char, "амнистия") end
 end)
 Ext.RegisterConsoleCommand("dnd_journal", function()
     for _, j in pairs(Vars().journal) do

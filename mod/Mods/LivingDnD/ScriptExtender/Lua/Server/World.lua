@@ -2,7 +2,7 @@ local COMMENT_EVERY_MS = 25000
 local lastComment = -COMMENT_EVERY_MS
 local corpses = {}
 
-local function comment(guid, char, actor, extra)
+function Comment(guid, char, actor, extra)
     if Now() - lastComment < COMMENT_EVERY_MS or Waiting[guid] or Pending[guid] then return false end
     lastComment = Now()
     AskNpc(guid, { lines = {}, chars = { char } }, extra)
@@ -14,14 +14,14 @@ end
 local function react(text, where, actor)
     for char, p in pairs(Partner) do
         if p.npc ~= where and Now() - p.at < 180000 and Within(where, p.npc, 30) and CanTalk(p.npc)
-            and comment(p.npc, char, actor, { kind = "event", what = text }) then
+            and Comment(p.npc, char, actor, { kind = "event", what = text }) then
             return
         end
     end
     for _, n in ipairs(Near(where, 15)) do
         if not COMPANIONS[n.guid] and not Yes(Osi.IsInCombat(n.guid)) and Yes(Osi.HasLineOfSight(n.guid, where)) then
             local char = Yes(Osi.IsPlayer(actor or where)) and (actor or where) or Bare(Osi.GetHostCharacter())
-            comment(n.guid, char, actor, { kind = "event", what = text })
+            Comment(n.guid, char, actor, { kind = "event", what = text })
             return
         end
     end
@@ -90,6 +90,7 @@ deedOn("CrimeIsRegistered", 8, function(victim, crime, _, _, ...)
             AddFact(victim, NameOf(c) .. " совершил против меня преступление: " .. tostring(crime))
             Deed(c, "Замеченные преступления", "пойман на преступлении (" .. tostring(crime) .. "), жертва: " .. NameOf(victim), true)
             ChangeAttitude(victim, c, -3)
+            Vars().wanted[c] = "преступление"
         end
     end
 end)
@@ -110,7 +111,7 @@ function SearchCorpses()
                     local host = Bare(Osi.GetHostCharacter())
                     if not suspect and Within(host, g, 25) then suspect = host end
                     local what = NameOf(g) .. " находит тело: " .. c.name
-                    if not comment(g, suspect or host, nil, { kind = "event", what = what,
+                    if not Comment(g, suspect or host, nil, { kind = "event", what = what,
                         case = { victim = c.name, playersNear = suspect ~= nil } }) then return end
                     table.remove(corpses, i)
                     StateOf(g).case = { victim = c.name }
@@ -142,6 +143,7 @@ function RaiseAlarm(guid, char, accused)
     end
     local s = StateOf(guid)
     if accused then
+        Vars().wanted[char] = "обвинение в убийстве"
         s.case, s.tension, s.warned = nil, ATTACK_AT - 1, true -- последний шанс объясниться
     end
     Tell({ kind = "info", text = text .. "!" })

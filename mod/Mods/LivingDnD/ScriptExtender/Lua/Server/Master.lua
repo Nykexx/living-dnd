@@ -10,7 +10,8 @@ local function request(char, kind, extra)
     local req = { kind = kind, region = Osi.GetRegion(char), hero = NameOf(char), level = Osi.GetLevel(char), near = near,
         events = EventsNear(char), quests = quests, story = Vars().story or {}, journal = JournalOf(char, 15), inCombat = Yes(Osi.IsInCombat(char)) }
     for k, v in pairs(extra or {}) do req[k] = v end
-    Ask("master", req, { char = char, text = req.text })
+    req.look = HeroLook(char)
+    Ask("master", req, { char = char, text = req.text, success = req.success })
 end
 
 function ForMaster(char, text)
@@ -46,6 +47,7 @@ function HandleMaster(w, a)
     while #v.story > 6 do table.remove(v.story, 1) end
     if w.kind == "narrate" then return end
     if type(a.status) == "table" then GiveStatus(w.char, a.status.id, a.status.turns) end
+    if a.escape == true and w.success then Release(w.char, "удачный побег") end
     AddQuest(a.quest, w.char)
 end
 
