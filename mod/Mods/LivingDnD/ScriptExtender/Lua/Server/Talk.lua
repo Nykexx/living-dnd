@@ -1,4 +1,4 @@
-local HAIL_REPLY_MS = 15000 -- столько ждём ответа на выкрик
+local HAIL_REPLY_MS = 25000 -- столько ждём ответа на выкрик
 local STICKY_MS, SPEAKING_MAX_MS, GATHER_MS, GATHER_MAX_MS = 60000, 25000, 1200, 12000
 local ADDRESS_RADIUS = 6 -- дальше обычная речь не считается обращением, её можно только подслушать
 

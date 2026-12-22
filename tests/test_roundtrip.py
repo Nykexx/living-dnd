@@ -300,7 +300,7 @@ def test_bad_ai_answers():
     Fake.replies.append({"say": None, "severity": "много", "check": "да", "line": "x"})
     g.speak("Ну?")
     g.turn()
-    assert g.said()[0]["text"] == "..."
+    assert g.said()[0]["text"] == "Хм."
 
 
 def test_client_forwards_and_mutes():
@@ -571,7 +571,7 @@ def test_npc_sees_heroes():
     h = g.turn()[0]["heroes"]  # класса и бороды в имитации нет, это не должно мешать
     assert h[0]["name"] == "Тав" and h[0]["race"] == "Human" and h[0]["about"] == "толстый, усатый" and len(h) == 1
     prompt = Fake.seen[-1]["messages"][1]["content"]
-    assert "толстый, усатый" in prompt and any(t in prompt for t in __import__("brain").TEMPERS)
+    assert "Повод для шутки: Тав: " in prompt and any(t in prompt for t in __import__("brain").TEMPERS)
 
 
 def test_hero_class_and_beard():
@@ -781,3 +781,54 @@ def test_per_minute_limit_switches_provider():
         reply()
         g.brain.think("s", "u")
     assert [m["model"] for m in Fake.seen[-3:]] == ["A", "A", "B"]
+
+
+def test_economy_race_word_opens_talk():
+    g = Game().server(economy=True)
+    g.no_hails(GOB)
+    g.lua.globals().people[GOB].name, g.lua.globals().people[GOB].race = "Олаф", "Dwarf"
+    g.speak("Тут где-то гоблин прятался")
+    assert g.turn() == []
+    reply("Кто карлик?!"), g.speak("Карлик, посторонись")
+    assert len(g.turn()) == 1
+
+
+def test_economy_friends_tease_too():
+    g = Game().server(economy=True)
+    L = g.lua.globals()
+    L.people[HERO].race = "Dwarf"
+    L.AddFact(GOB, "Знает Тава")
+    got = set()
+    for i in range(20):
+        L.die = i + 1
+        got.add(L.NickFor(GOB, HERO))
+    assert "Тав" in got and "карлик" in got
+
+
+def test_economy_was_that_for_me():
+    g = Game().server(economy=True)
+    g.turn(7000)
+    g.lua.globals().advance(12000)
+    reply("Тебе, тебе!"), g.speak("Ты это мне сказал?")
+    assert len(g.turn()) == 1
+
+
+def test_one_trait_at_a_time():
+    g = Game()
+    hero = {"name": "Тав", "about": "жирный, усатый", "race": "Dwarf", "hair": "Розовый", "hp": 50}
+    seen = set()
+    for _ in range(60):
+        shown, tease = g.brain.looks({"npc": {"name": "Олаф"}, "heroes": [hero]})
+        assert len(set(shown[0]) - {"name", "hp"}) == 1
+        seen.add(tease)
+    assert len(seen) == 4
+    met = [g.brain.looks({"npc": {"name": "Олаф"}, "heroes": [hero], "turns": ["Олаф: Чего?"]})[1] for _ in range(100)]
+    assert sum(t.startswith("слова") for t in met) > 50
+    assert g.brain.looks({"npc": {"name": "Олаф"}, "heroes": [hero], "romance": {"points": 2}})[0][0]["hair"] == "Розовый"
+
+
+def test_action_without_words_gets_a_line():
+    g = Game().server()
+    reply("", action={"type": "alarm"}), g.speak("Щас всех порешу")
+    g.turn()
+    assert "Эй, все сюда!" in g.info()

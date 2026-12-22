@@ -45,10 +45,9 @@ local function capital(s) -- первая буква фразы заглавна
     return first and map[first] and map[first] .. string.sub(s, #first + 1) or s
 end
 
--- Знакомый зовёт по имени, незнакомый цепляется к my_look или к расе, иногда имя уже на слуху.
+-- Все цепляются к my_look и расе, но знакомый чаще зовёт по имени.
 function NickFor(guid, char)
     local s, options = StateOf(guid), {}
-    if #s.facts > 0 or (s.trade and s.trade[char]) or (s.talked and s.talked[char]) then return NameOf(char) end
     for part in string.gmatch(Vars().looks[char] or "", "[^,;.]+") do
         part = string.match(part, "^%s*(.-)%s*$")
         if part ~= "" and utf8.len(part) and utf8.len(part) <= 20 then
@@ -57,7 +56,8 @@ function NickFor(guid, char)
         end
     end
     for _, n in ipairs(NICK[RaceOf(char)] or {}) do table.insert(options, n[female(char) and 2 or 1]) end
-    table.insert(options, NameOf(char))
+    local known = #s.facts > 0 or (s.trade and s.trade[char]) or (s.talked and s.talked[char])
+    for _ = 1, known and math.max(1, #options) or 1 do table.insert(options, NameOf(char)) end
     return pick(options)
 end
 
@@ -66,11 +66,12 @@ local function bark(guid, text)
     AddTurn(guid, NameOf(guid) .. ": " .. text) -- ИИ будет знать, что NPC уже сказал
 end
 local barkedAt = {}
-function JustBarked(guid) return barkedAt[guid] ~= nil and Now() - barkedAt[guid] < 15000 end
+function JustBarked(guid) return barkedAt[guid] ~= nil and Now() - barkedAt[guid] < 25000 end
 function BarkHail(guid, char)
     barkedAt[guid] = Now()
     local f = female(char)
-    if RaceBias(RaceOf(guid), RaceOf(char)) > 0 or Attitude(guid, char) >= 3 then
+    local friend = RaceBias(RaceOf(guid), RaceOf(char)) > 0 or Attitude(guid, char) >= 3
+    if friend and Osi.Random(2) == 0 then -- свои тоже подкалывают, но через раз
         return bark(guid, capital(string.format(pick(KIND), NameOf(char))))
     end
     local list = f and pool(HAIL_F, HAIL_SWEAR_F) or pool(HAIL, HAIL_SWEAR)
@@ -102,5 +103,14 @@ local function startsWord(text, words, whole)
     end
     return false
 end
-function IsOpening(text, npc) return startsWord(text, Yes(Osi.IsInCombat(npc)) and COMBAT or OPENERS) or startsWord(text, OPENERS) end
+-- К NPC можно обратиться по его расе: "слышь, карлик", "чего надо, ушастый?"
+local RACE_WORDS = {
+    halfling = { "полуросл", "коротыш", "мелк", "карлик" }, gnome = { "гном", "мелочь", "коротыш", "карлик" },
+    dwarf = { "дварф", "карлик", "карлиц", "бочонок", "борода" }, elf = { "эльф", "ушаст", "остроух" },
+    halfelf = { "полуэльф", "полукров", "недоэльф", "ушаст" }, drow = { "дроу", "паучий", "паучья" },
+    duergar = { "дуэргар", "серая рожа", "карлик" }, tiefling = { "тифлинг", "чёрт", "черт", "рогат", "хвостат" },
+    halforc = { "полуорк", "орк", "клыкаст", "громил" }, githyanki = { "гитьянк", "жаб", "безнос" },
+    dragonborn = { "драконорожд", "ящер", "чешуйчат" }, goblin = { "гоблин", "сопл", "зелён", "зелен" }, human = { "человек", "мужик", "тётк", "тетк" },
+}
+function IsOpening(text, npc) return startsWord(text, RACE_WORDS[RaceOf(npc)] or {}) or startsWord(text, Yes(Osi.IsInCombat(npc)) and COMBAT or OPENERS) or startsWord(text, OPENERS) end
 function IsRetort(text) return startsWord(text, RETORT, true) or startsWord(text, OPENERS) end

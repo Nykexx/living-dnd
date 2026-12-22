@@ -2,6 +2,7 @@
 
 Память не хранит: всё нужное присылает игра, поэтому память откатывается вместе с сохранением."""
 import json
+import random
 import re
 import threading
 import time
@@ -28,7 +29,9 @@ NPC = COMMON + """
 - attitude от -10 (ненависть) до 10 (дружба) это отношение к говорящему. Торговец при плохом отношении холоден и сам говорит, что цены выше; при хорошем радуется постоянному клиенту.
 - Чем страннее событие рядом (труп, магия, воскрешение), тем живее реакция. Если перед NPC враг его народа или бандит, убийство может обрадовать.
 - Ругань: {swearing}. Вплетай местных богов и реалии, не только мат.
-- NPC смотрит на "Герои" и цепляется к тому, что видит: раса, класс, рост, борода, доспех, раны, необычный цвет волос, татуировки, поле about. Подколка должна быть смешной и конкретной, про этого героя, а не общим словом. Не повторяй шутки из недавнего разговора, часто хватает одной.
+- "Герои" это те, кто перед NPC. К чему прицепиться сейчас, сказано в "Повод для шутки". Подколка смешная и конкретная. Чего в "Герои" нет, того не выдумывай.
+- remember: поступки, обещания, имена и отношения, а не внешность.
+- Начинай реплики по-разному и сразу с сути. Не начинай с "О, гляньте", "Гляньте-ка", "Ха-ха", "Опять ты".
 - У рас есть предубеждения, и NPC их не прячет: дварфы и эльфы презирают друг друга, дроу боятся и ненавидят, тифлингов зовут чертями и ждут воровства, полуросликов и гномов не принимают всерьёз, полуорков считают тупыми громилами, гитьянки всех считают низшими, гоблины смеются над всеми, в городе не любят чужаков. Дай прозвище, запрет, наценку на словах, подозрение. Маленькие народы (полурослики, гномы, дварфы) держатся друг за друга, земляку рады, торговец своему уступает. Бывают и NPC без предрассудков, и те, кого можно переубедить делом.
 - Предрассудки только про расы Фаэруна. Реальные народы, религии и цвет кожи людей не задевай.
 - naked=true: герой без одежды, это скандал и повод для насмешек (severity 1). arrested=true: герой под стражей. wanted: за что его ищут.
@@ -41,7 +44,7 @@ NPC = COMMON + """
 - boss=true: говорит охотно, раскрывает себя и свои мотивы, но отговорить его от боя нельзя.
 - Обычного врага (enemy=true, boss=false) можно уговорить, обмануть, подкупить или запугать: это честная победа. Требуй довода и назначай check.
 - alerted=true: его предупредили об игроках, он подозрителен и знает из памяти, что они замышляют.
-- overheard: NPC враг и тайком слышит разговор игроков. say пустое или тихое бормотание. Если услышал план нападения, обман, слабость или тайну, дай action report и суть в remember. Пустая болтовня: action null.
+- overheard: NPC враг и тайком слышит разговор игроков. say пустое. Если услышал план нападения, обман, слабость или тайну, дай action report и суть в remember. Пустая болтовня: action null.
 - case: NPC расследует смерть. Он не знает убийцу, если этого нет в памяти. Пусть спрашивает, где кто был, ловит на противоречиях.
 
 severity: как реплики и поступки изменили напряжение. -2 искреннее примирение, -1 приятно, 0 нейтрально, 1 грубость, 2 оскорбление или преступление, 3 смертельная угроза. Гоблин обидчив, стражник терпелив. Шутка между своими не оскорбление.
@@ -80,6 +83,12 @@ TEMPERS = ["ворчун, которого все достали", "хам с х
            "трус, который храбрится", "высокомерный зануда", "добряк с грязным языком", "параноик, всех подозревает",
            "усталый циник", "задира, ищет повод", "жадина, всё переводит в деньги", "весёлый пьяница",
            "служака, помешан на порядке", "прямой и честный, рубит правду в лицо", "мрачный фаталист"]
+# Если модель дала действие, но забыла реплику.
+SILENT = {"accuse": "Так это ты?! Стоять, убийца!", "alarm": "Эй, все сюда!", "bribe": "Ладно, давай своё золото.",
+          "discount": "Ладно, уступлю.", "truce": "Хватит. Расходимся.", "arrest": "Именем закона, ты арестован!"}
+ALWAYS_SEEN = ("name", "gender", "level", "hp", "naked", "arrested", "wanted")
+TRAITS = {"about": "внешность,", "race": "раса", "class": "класс", "hair": "волосы", "armor": "одежда", "beard": "борода",
+          "tattoo": "татуировки", "muscular": "гора мышц"}
 LOUD = {"whisper": " шёпотом", "shout": " криком"}
 
 TASTES = ["нравятся дерзкие и остроумные", "нравятся сильные и молчаливые", "нравятся ухоженные и вежливые",
@@ -127,7 +136,8 @@ REASONS = {401: "неверный API-ключ", 402: "нужна оплата �
 
 
 # Размышления модели оплачиваются как ответ и задерживают реплику, поэтому выключены.
-THINKING_OFF = {"api.deepseek.com": {"thinking": {"type": "disabled"}}, "openrouter.ai": {"reasoning": {"enabled": False}}}
+THINKING_OFF = {"api.deepseek.com": {"thinking": {"type": "disabled"}}, "openrouter.ai": {"reasoning": {"enabled": False}},
+                "generativelanguage.googleapis.com": {"reasoning_effort": "none"}}
 
 
 class Brain:
@@ -185,7 +195,13 @@ class Brain:
                     raise LLMError(error, 3600) from e
                 elif e.code == 429:
                     p["fails"] += 1  # минутный лимит пройдёт быстро, дневной нет
-                    raise LLMError(error, min(1800, 30 * 4 ** (p["fails"] - 1))) from e
+                    pause, detail = min(1800, 30 * 4 ** (p["fails"] - 1)), e.read().decode("utf-8", "replace")
+                    if "PerDay" in detail:
+                        error, pause = "дневной лимит кончился", max(pause, 900)
+                    value = re.search(r'"quotaValue":\s*"?(\d+)', detail)
+                    if value:
+                        error += f" ({value[1]})"
+                    raise LLMError(error, pause) from e
             except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
                 error = str(e)
             bad += 1
@@ -217,9 +233,13 @@ class Brain:
             return {**base, "error": str(e)}
         except Exception as e:  # странный запрос не должен останавливать программу
             return {**base, "error": f"{type(e).__name__}: {e}"}
+        if req["kind"] == "overheard":
+            a["say"] = ""  # шпион себя не выдаёт
         final = req["kind"] not in ("speech", "master")
         if final or not isinstance(a.get("check"), dict):
             a["check"] = None
+            if not a.get("say") and a.get("ignore") is not True and req["kind"] != "overheard":
+                a["say"] = SILENT.get((a.get("action") or {}).get("type") if isinstance(a.get("action"), dict) else None, "Хм.")
             silent = a.get("ignore") is True or req["kind"] == "overheard"
             a["say"] = str(a.get("say") or "").strip() or ("" if silent else "...")
         return {**a, **base}
@@ -229,13 +249,35 @@ class Brain:
                 + ("УСПЕХ, цель достигнута в разумных пределах." if req["success"] else "ПРОВАЛ, ситуация осложняется.")
                 + " Теперь say обязательно, check null.")
 
+    def looks(self, req):
+        """ИИ получает одну черту внешности за раз, а в начатом разговоре чаще ни одной: иначе шутит об одном и том же."""
+        heroes, own = req.get("heroes") or [], req["npc"]["name"] + ":"
+        met = any(str(t).startswith(own) for t in req.get("turns") or [])
+        flirting = ((req.get("romance") or {}).get("points") or 0) > 0  # тут внешность оценивают целиком
+        shown, traits = [], []
+        for h in heroes:
+            shown.append(dict(h) if flirting else {k: v for k, v in h.items() if k in ALWAYS_SEEN})
+            traits += [(h, "about", part.strip()) for part in str(h.get("about") or "").split(",") if part.strip()]
+            traits += [(h, k, h[k]) for k in ("race", "class", "hair", "armor", "beard", "tattoo", "muscular") if h.get(k)]
+        naked = [h.get("name") for h in heroes if h.get("naked")]
+        if naked:
+            tease = ", ".join(map(str, naked)) + " без одежды"
+        elif not traits or (met and random.random() < 0.7):
+            tease = "слова и дела героя, а не внешность"
+        else:
+            h, key, value = random.choice(traits)
+            shown[heroes.index(h)][key] = value
+            tease = f"{h.get('name')}: {TRAITS[key]}" + ("" if value is True else f" {value}")
+        return shown, tease
+
     def npc(self, req):
         npc = req["npc"]
         voice, secrets = lore_for(self.lore, npc.get("template"), req.get("region"))
         said = [f"{i}. {l['name']}{LOUD.get(l.get('loud'), '')}: {l['text']}" for i, l in enumerate(req["lines"], 1)]
         parts = ["NPC: " + json.dumps(npc, ensure_ascii=False)]
         parts.append("Характер: " + (voice or TEMPERS[zlib.crc32(str(req["key"]).encode()) % len(TEMPERS)]))
-        parts.append("Герои: " + json.dumps(req.get("heroes") or [], ensure_ascii=False))
+        shown, tease = self.looks(req)
+        parts.append("Герои: " + json.dumps(shown, ensure_ascii=False))
         parts += ["Известные тайны: " + bullets(secrets, "нет"), "Место: " + str(req.get("region")),
                   "Помнит: " + bullets(req.get("facts")), "Видел: " + bullets(req.get("seen")),
                   "Слухи: " + bullets(req.get("rumors"), "нет")]
@@ -256,6 +298,12 @@ class Brain:
             parts.append("overheard: игроки не знают, что NPC их слышит. check null.")
         elif req["kind"] == "event":
             parts.append(f"Прямо сейчас: {req.get('what')}. Пусть NPC выскажется сам. check null.")
+        if req["kind"] != "overheard":
+            parts.append("Повод для шутки: " + tease)
+        if req["kind"] == "speech":
+            parts.append("Перед ответом проверь: говорят ли это NPC? Если игроки обсуждают между собой свои вещи, зелья, дорогу, "
+                         "планы, верни ignore=true, say пустое. severity оценивает слова игрока, а не твою грубость: "
+                         "приветствие, вопрос, просьба, торг, флирт это 0 или -1. Если ignore=false, say обязательно, даже вместе с action.")
         swearing = SWEARING.get(self.cfg["swearing"], SWEARING["mild"])
         return self.think(NPC.replace("{swearing}", swearing), "\n\n".join(parts))
 
