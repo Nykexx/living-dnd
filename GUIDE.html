@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Настройка Living DnD</title>
+<meta name="claude:search" content="Пошаговая инструкция по установке и настройке мода Living DnD для Baldur's Gate 3 на четырёх игроков: программы, ключи, проверка, первый разговор и решение проблем. Шаги можно отмечать галочками. Тёмно-красная страница с кубиком d20. Туториал, гайд, setup guide.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600&family=Philosopher:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1c0b10);--ink:light-dark(#2a0d15,#f8e9ec);--red:light-dark(#8c1230,#7a0f2a);--soft:light-dark(#f7dfe3,#381620);--sun:#ffd23f;--link:light-dark(#8c1230,#ffb3c1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1080px;margin:auto}
+.red{background:var(--red);color:#fff}.soft{background:var(--soft)}
+h1,h2,h3{font-family:Philosopher,Georgia,serif;line-height:1.08;margin:0 0 14px}
+h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(28px,4vw,38px)}h3{font-size:22px}
+p{margin:0 0 12px;max-width:68ch}a{color:var(--link)}.red a{color:#fff}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px;align-items:center}
+.hero svg{width:100%;max-height:380px}
+nav{display:flex;gap:22px;margin-top:20px}.scroll,pre{overflow-x:auto}.scroll a{flex:none;padding:10px 0}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 40px}
+ol,ul{padding-left:1.3em;margin:0 0 12px}li{margin-bottom:8px;max-width:68ch}
+.step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 12px;padding:22px 0;border-top:2px solid var(--soft)}
+.step>input{width:28px;height:28px;margin:0;accent-color:#8c1230}
+.step>input:checked+div h3{opacity:.55}
+code{background:var(--soft);padding:1px 6px;border-radius:4px;font-size:.92em;overflow-wrap:anywhere}
+.soft code{background:var(--bg)}
+pre{background:var(--soft);padding:14px;border-radius:6px;font-size:14px;margin:0 0 12px}pre code{padding:0;background:none}
+.warn{background:var(--sun);color:#2a0d15;padding:12px 16px;border-radius:6px;max-width:72ch}
+dl{margin:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px 28px}dt{font-weight:600}dd{margin:0}
+:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+@media(max-width:700px){.hero,.two,dl{grid-template-columns:minmax(0,1fr)}.hero svg{max-height:230px}dl{gap:2px}dd{margin-bottom:14px}}
+</style></head><body>
+<header class="band red"><div class="in hero"><div>
+<h1>Настройка Living DnD</h1>
+<p>Программы и мод ставят все четверо, в одной и той же версии. ИИ для ответов нужен только хосту. Платить не обязательно.</p>
+<p><b>В самой игре мод ещё не запускали.</b> Сначала пусть его проверит один хост, на отдельном сохранении.</p>
+<nav class="scroll" aria-label="Разделы"><a href="#setup">Установка</a><a href="#talk">Первый разговор</a><a href="#tune">Настройки</a><a href="#fix">Если не работает</a></nav>
+</div>
+<svg viewBox="0 0 320 320" role="img" aria-label="Двадцатигранный кубик, выпало 20"><ellipse cx="165" cy="296" rx="110" ry="14" fill="#560a1d"/>
+<path d="M160 20 280 90v140L160 300 40 230V90z" fill="#d9a916"/><path d="M160 20 280 90 236 212 84 212 40 90z" fill="#f2c02c"/>
+<path d="M160 74 236 212H84z" fill="#ffe48a"/><path d="M160 20 40 90l120-16z" fill="#fff0b8"/><path d="M160 20l120 70-120-16z" fill="#ffd95c"/><path d="M280 90v140l-44-18z" fill="#b98a08"/><path d="M84 212h152l-76 88z" fill="#c4940c"/>
+<g fill="none" stroke="#7a5600" stroke-width="3" stroke-linejoin="round"><path d="M160 20 280 90v140L160 300 40 230V90zM160 74l76 138H84zM160 20v54M40 90l120-16 120 16-44 122 44 18M40 90l44 122-44 18M84 212l76 88 76-88"/></g>
+<text x="160" y="186" text-anchor="middle" font-family="Philosopher,Georgia,serif" font-weight="700" font-size="60" fill="#5c0c20">20</text></svg>
+</div></header>
+
+<main>
+<section class="band" id="setup"><div class="in"><h2>Установка</h2>
+<p>Отмечайте шаги: галочки сохраняются в этом браузере.</p>
+
+<div class="step"><input type="checkbox" id="s-prog" aria-label="Готово: программы"><div><h3>Поставьте программы. Все</h3>
+<ul><li><a href="https://www.python.org/downloads/windows/">Python 3.12</a>: возьмите Windows installer (64-bit), галочку «py launcher» оставьте.</li>
+<li><a href="https://github.com/LaughingLeader/BG3ModManager/releases">BG3 Mod Manager</a>: распакуйте в обычную папку, не в Program Files. Ему нужны .NET 8 и Visual C++ Redistributable от Microsoft.</li>
+<li>Script Extender 29 или новее: в BG3 Mod Manager меню Tools → Download &amp; Extract the Script Extender.</li>
+<li>Наушники, иначе микрофон услышит игру и друзей.</li></ul>
+<p>Один раз запустите игру и создайте профиль, затем закройте её.</p></div></div>
+
+<div class="step"><input type="checkbox" id="s-install" aria-label="Готово: мод"><div><h3>Установите мод. Все</h3>
+<ol><li>Распакуйте <code>LivingDnD.zip</code> целиком, например в <code>C:\LivingDnD</code>. Из самого архива ничего не запускайте.</li>
+<li>Запустите <code>install.bat</code>. Он скачает библиотеки и голоса, дождитесь слова «Готово».</li>
+<li>Если Windows покажет предупреждение, нажмите «Подробнее» → «Выполнить в любом случае».</li></ol></div></div>
+
+<div class="step"><input type="checkbox" id="s-enable" aria-label="Готово: мод включён"><div><h3>Включите мод. Все</h3>
+<ol><li>Откройте BG3 Mod Manager. Living DnD будет в списке неактивных модов.</li><li>Перетащите его в список активных.</li>
+<li>Нажмите File → Export Order to Game.</li></ol><p>Остальные моды и их порядок у всех четверых тоже должны совпадать.</p></div></div>
+
+<div class="step"><input type="checkbox" id="s-key" aria-label="Готово: ключ"><div><h3>Впишите свой ключ Gemini</h3>
+<ol><li>Откройте <a href="https://aistudio.google.com/apikey">Google AI Studio</a>, войдите и создайте ключ. Карта не нужна.</li>
+<li>Откройте Блокнотом файл <code>companion\settings.json</code>. Он появляется после <code>install.bat</code>.</li><li>Вставьте ключ между кавычками и сохраните. Другие кавычки и запятые не трогайте.</li></ol>
+<div class="two"><div><p><b>Хост:</b> один и тот же ключ в «Gemini 1» и в «Gemini 2». Он же включит живую озвучку.</p>
+<pre><code>"name": "Gemini 1",
+"api_key": "ВАШ_КЛЮЧ",
+...
+"name": "Gemini 2",
+"api_key": "ВАШ_КЛЮЧ",</code></pre></div>
+<div><p><b>Остальные трое:</b> каждый свой ключ, только в это поле. Без него всё работает, но голос будет проще.</p>
+<pre><code>"voice_api_key": "СВОЙ_КЛЮЧ",</code></pre></div></div>
+<p class="warn">Ключ никому не отправляйте. Друзьям давайте исходный архив, а не свою папку: в ней лежит ваш ключ.</p>
+<p>Пока вы не подключили оплату в Google, при исчерпанном лимите он просто отказывает, деньги не списываются.</p></div></div>
+
+<div class="step"><input type="checkbox" id="s-look" aria-label="Готово: внешность"><div><h3>Опишите своего героя. По желанию</h3>
+<p>В том же файле, у каждого своё. По этим словам NPC будут вас дразнить.</p><pre><code>"my_look": "толстый, усатый",</code></pre></div></div>
+
+<div class="step"><input type="checkbox" id="s-check" aria-label="Готово: проверка"><div><h3>Запустите check.bat. Все</h3>
+<p>Игра для этого не нужна. В первый раз скачается модель распознавания речи, это может занять несколько минут. Когда попросят, скажите что-нибудь в микрофон.</p>
+<p>Нужны строки <code>[ OK ]</code>. У друзей надпись «ИИ: ключей нет» нормальна.</p></div></div>
+
+<div class="step"><input type="checkbox" id="s-play" aria-label="Готово: запуск"><div><h3>Играйте. Так каждый раз</h3>
+<ol><li>Каждый запускает <code>start.bat</code> и не закрывает его окно до конца игры.</li><li>Затем все запускают игру, хост открывает сохранение, друзья подключаются.</li></ol>
+<p>Нет микрофона? Запустите <code>start-text.bat</code> и печатайте реплики.</p></div></div>
+</div></section>
+
+<section class="band red" id="talk"><div class="in"><h2>Первый разговор</h2>
+<div class="two"><div><h3>С торговцем</h3><p>Подойдите и поздоровайтесь: «Здорово, торговец!» Дальше говорите как обычно. Остальные игроки просто вступают в разговор.</p>
+<p>Попросите скидку. Если NPC предложит сделку, подтвердите её клавишей F7.</p></div>
+<div><h3>Через мастера</h3><p>«Мастер, я приподнимаю его за шиворот и говорю: ты кого обмануть пытаешься? Запугиваю через силу».</p><p>Мастер опишет сцену, бросится кубик, и NPC ответит. Текст мастера листает кнопка «Далее».</p></div></div>
+<h3>Клавиши</h3><dl><dt>F7</dt><dd>Подтвердить сделку или заплатить штраф</dd><dt>F9</dt><dd>«Вне роли»: NPC вас не слышат. Нажмите ещё раз, чтобы вернуться</dd><dt>F10</dt><dd>Скрыть или показать окно с текстом. Если в игре на F10 тоже что-то назначено, сработает и оно</dd></dl>
+</div></section>
+
+<section class="band" id="tune"><div class="in"><h2>Настройки</h2>
+<h3>В settings.json, у каждого свои</h3><p>После изменений перезапустите <code>start.bat</code>.</p>
+<dl><dt><code>swearing</code></dt><dd><code>strong</code> много мата, <code>mild</code> мягче, <code>off</code> без мата</dd>
+<dt><code>voice_volume</code></dt><dd>Громкость NPC: <code>1.0</code> обычная, <code>0.5</code> вдвое тише</dd>
+<dt><code>pause_sec</code></dt><dd>Поставьте <code>2.5</code>, если вас обрывают на полуслове</dd>
+<dt><code>mic_threshold</code></dt><dd>Поставьте <code>0.02</code> или больше, если мод реагирует на шум</dd>
+<dt><code>whisper_model</code></dt><dd><code>base</code>, если речь распознаётся слишком долго</dd></dl><br>
+<h3>В консоли, только хост</h3>
+<p>Включите консоль в BG3 Mod Manager: настройки Script Extender, пункт Create Console (название может отличаться). После запуска игры появится чёрное окно. Нажмите в нём Enter, введите <code>server</code>, затем команду.</p>
+<dl><dt><code>!dnd_rare 15</code></dt><dd>Мир заговаривает сам не чаще раза в 15 минут, обычно 8</dd><dt><code>!dnd_swear off</code></dt><dd>Убрать мат из выкриков прохожих</dd>
+<dt><code>!dnd_jail</code></dt><dd>Сделать тюрьмой место, где стоит хост. Без тюрьмы арест кончается штрафом или боем</dd><dt><code>!dnd_free</code></dt><dd>Выпустить всех арестованных</dd>
+<dt><code>!dnd_protect</code></dt><dd>Ближайший NPC не начнёт драку из-за слов</dd><dt><code>!dnd_peace</code></dt><dd>Аварийно прекратить бой</dd><dt><code>!dnd_info</code></dt><dd>Как к вам относится ближайший NPC и что помнит</dd></dl>
+</div></section>
+
+<section class="band soft" id="fix"><div class="in"><h2>Если не работает</h2>
+<dl><dt>install.bat просит Python</dt><dd>Поставьте Python 3.12 с python.org вместе с «py launcher» и запустите снова.</dd>
+<dt>NPC молчит</dt><dd>Подойдите ближе и начните с приветствия. Проверьте, что открыто окно <code>start.bat</code>, не включено «вне роли» (F9) и не идёт обычный диалог игры.</dd>
+<dt>NPC молчит у всех</dt><dd>Дело в хосте: пусть запустит <code>check.bat</code> и посмотрит строки «ИИ».</dd>
+<dt>Ошибка после правки settings.json</dt><dd>Скорее всего, пропала кавычка или запятая. Удалите файл, снова запустите <code>install.bat</code> и впишите ключ заново.</dd>
+<dt>Текст есть, голоса нет</dt><dd>У этого игрока должен быть запущен <code>start.bat</code>. Проверьте громкость и устройство вывода в Windows.</dd>
+<dt>Голос стал ровным, без эмоций</dt><dd>Кончился лимит живой озвучки или нет сети, говорит запасной голос. Лимит обновляется раз в сутки, зимой в 11:00 по Москве.</dd>
+<dt>Микрофон не слышит</dt><dd>Разрешите приложениям доступ к микрофону в параметрах конфиденциальности Windows и выберите нужный микрофон по умолчанию.</dd>
+<dt>Мода нет в игре</dt><dd>Повторите Export Order to Game. После обновления игры Script Extender может временно не работать, пока его не обновят.</dd>
+<dt>Обновить мод</dt><dd>Закройте игру и <code>start.bat</code>, распакуйте новый архив и запустите <code>install.bat</code>. Обновиться должны все четверо.</dd></dl><br>
+<p><b>Не помогло?</b> Сохраните текст из окон <code>check.bat</code> и <code>start.bat</code> и строки <code>[LivingDnD]</code> из консоли: по ним видно причину. Файл <code>settings.json</code> не присылайте, в нём ключ.</p>
+<p>Реплики текстом уходят в Google и на бесплатном тарифе могут использоваться для обучения. Запись вашего голоса остаётся на компьютере.</p>
+</div></section></main>
+<script>{for(const c of document.querySelectorAll('.step>input')){const k='living-dnd-'+c.id;try{c.checked=localStorage.getItem(k)==='1'}catch{}c.addEventListener('change',()=>{try{localStorage.setItem(k,c.checked?'1':'0')}catch{}})}}</script>
+</body></html>

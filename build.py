@@ -32,7 +32,7 @@ if __name__ == "__main__":
     build_pak(ROOT / "mod", dist / "LivingDnD.pak")
     with zipfile.ZipFile(dist / "LivingDnD.zip", "w", zipfile.ZIP_DEFLATED) as z:
         z.write(dist / "LivingDnD.pak", "LivingDnD/LivingDnD.pak")
-        for f in ["install.bat", "start.bat", "start-text.bat", "check.bat", "README.md"]:
+        for f in ["install.bat", "start.bat", "start-text.bat", "check.bat", "README.md", "GUIDE.html"]:
             text = (ROOT / f).read_text(encoding="utf-8")
             z.writestr(f"LivingDnD/{f}", text.replace("\n", "\r\n"))
         for f in sorted((ROOT / "companion").glob("*.py")) + [ROOT / "companion" / n for n in ("requirements.txt", "lore.json")]:
