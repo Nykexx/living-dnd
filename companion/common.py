@@ -12,6 +12,7 @@ DEFAULTS = {
     "url": "https://api.mistral.ai/v1/chat/completions",
     "model": "mistral-small-latest",
     "min_interval_sec": 1.1,
+    "retry_sec": 1.5,
     "fallback": {"api_key": "", "url": "https://api.deepseek.com/chat/completions", "model": "deepseek-flash"},
     "swearing": "strong",
     "game_dir": "",
@@ -21,6 +22,7 @@ DEFAULTS = {
     "mic_threshold": 0.0,
     "mute_mic_while_npc_speaks": True,
     "tts": True,
+    "voice_volume": 1.0,
     "voices": {"male": ["ru_RU-dmitri-medium", "ru_RU-ruslan-medium", "ru_RU-denis-medium"],
                "female": ["ru_RU-irina-medium"]},
 }

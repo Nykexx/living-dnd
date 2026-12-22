@@ -16,6 +16,10 @@ BLOCK = 480  # 30 мс
 JUNK = re.compile(r"субтитр|dimatorzok|продолжение следует|спасибо за просмотр|редактор .*корректор", re.I)
 
 
+PROMPT = ("Мастер, гоблин, друид, Фаэрун. Астарион, Шэдоухарт, Гейл, Лаэзель, Уилл, Карлах, Хальсин, "
+          "Минтара, Джахейра, Зевлор, Рафаил.")
+
+
 class Segmenter:
     """Режет поток на фразы по паузам. Порог подстраивается под шум комнаты."""
 
@@ -84,7 +88,7 @@ class Listener(threading.Thread):
     def recognise(self, audio):
         segments, _ = self.model.transcribe(audio, language="ru", beam_size=2, vad_filter=True,
                                             condition_on_previous_text=False,
-                                            initial_prompt="Разговор в фэнтези-мире: стража, гоблины, друиды, Фаэрун.")
+                                            initial_prompt=PROMPT)
         text = " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.7).strip()
         return "" if JUNK.search(text) else text
 
@@ -123,6 +127,7 @@ class Speaker(threading.Thread):
         from piper import PiperVoice, SynthesisConfig
         self.PiperVoice, self.SynthesisConfig = PiperVoice, SynthesisConfig
         self.voices, self.loaded, self.jobs = cfg["voices"], {}, queue.Queue()
+        self.volume = cfg["voice_volume"]
         self.busy = threading.Event()
 
     def pick(self, npc, gender):
@@ -144,7 +149,7 @@ class Speaker(threading.Thread):
                     self.loaded[name] = self.PiperVoice.load(HERE / "voices" / f"{name}.onnx")
                 for chunk in self.loaded[name].synthesize(msg["text"], self.SynthesisConfig(length_scale=speed)):
                     self.busy.set()
-                    sd.play(chunk.audio_int16_array, chunk.sample_rate)
+                    sd.play(chunk.audio_float_array * self.volume, chunk.sample_rate)
                     sd.wait()
                 time.sleep(0.2)
             except Exception as e:

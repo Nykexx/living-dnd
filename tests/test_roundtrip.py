@@ -36,9 +36,13 @@ Ext = {
   Json = {Parse = function(s) return py_parse(s) end, Stringify = function(t) return py_dump(t) end},
   Utils = {Print = function(s) table.insert(logs, s) end, PrintError = function(s) error(s, 0) end},
   Events = {SessionLoaded = event("SessionLoaded"), KeyInput = event("KeyInput")},
-  Osiris = {RegisterListener = function(n, a, w, f) listeners[n] = f end},
+  Osiris = {RegisterListener = function(n, a, w, f)
+    local old = listeners[n]
+    listeners[n] = old and function(...) old(...); f(...) end or f
+  end},
   RegisterConsoleCommand = function(n, f) commands[n] = f end,
-  Entity = {},
+  Entity = {}, Stats = {Get = function(id) return {XPReward = "xp"} end},
+  StaticData = {Get = function() return {PerLevelRewards = {40, 75, 120}} end},
 }
 function Ext.Require(p) py_require(p) end
 function advance(ms)
@@ -51,9 +55,10 @@ function advance(ms)
   T = stop
 end
 people = {}
-function person(g, name, x, player, tpl)
-  people[g] = {name = name, player = player, dead = 0, combat = 0,
-    e = {Uuid = {EntityUuid = g}, Transform = {Transform = {Translate = {x, 0, 0}}}, ServerCharacter = {Template = {Name = tpl or "GOB_X"}}}}
+attitudes = {}; gold = 500; xp = {}; moves = {}
+function person(g, name, x, player, tpl, enemy, faction)
+  people[g] = {enemy = enemy, faction = faction or name, name = name, player = player, dead = 0, combat = 0,
+    e = {Data = {StatsId = "s"}, CreateComponent = function(self, n) self[n] = {} end, Uuid = {EntityUuid = g}, Transform = {Transform = {Translate = {x, 0, 0}}}, ServerCharacter = {Template = {Name = tpl or "GOB_X"}}}}
 end
 local function P(g) return people[string.sub(g, -36)] end
 Ext.Entity.Get = function(g) return P(g).e end
@@ -71,7 +76,17 @@ Osi = setmetatable({
   GetHostCharacter = function() return users[65537] end,
   SetRelationTemporaryHostile = function(a, b) table.insert(calls, {"hostile", a, b}) end,
   EnterCombat = function(a, b) P(a).combat = 1; table.insert(calls, {"combat", a, b}) end,
-}, {__index = function(_, k) if k:sub(1, 2) == "Is" then return function() return 0 end end error("нет Osi." .. k) end})
+  CombatGetGuidFor = function(g) return P(g).combat == 1 and "fight" or nil end, GetFaction = function(g) return P(g).faction end,
+  IsEnemy = function(g) return P(g).enemy and 1 or 0 end, LeaveCombat = function(g) P(g).combat = 0 end,
+  SetCanJoinCombat = function(g, v) P(g).can = v end,
+  AddAttitudeTowardsPlayer = function(g, c, d) attitudes[g .. c] = (attitudes[g .. c] or 0) + d end,
+  GetAttitudeTowardsPlayer = function(g, c) return attitudes[g .. c] or 0 end,
+  UserGetGold = function() return gold end, UserAddGold = function(_, n) gold = gold + n end, PartyAddGold = function(_, n) gold = gold + n end,
+  ItemGetGoldValue = function() return 100 end, ApplyStatus = function(g, s) table.insert(calls, {"status", g, s}) end,
+  AddExplorationExperience = function(c, n) xp[c] = (xp[c] or 0) + n end,
+  DB_Players = {Get = function() local o = {}; for g, p in pairs(people) do if p.player then table.insert(o, {"H_" .. g}) end end return o end},
+  CharacterMoveTo = function(a, b) table.insert(moves, {a, b}) end, LookAtEntity = function() end,
+}, {__index = function(_, k) if k:sub(1, 2) == "Is" or k == "CanTrade" then return function() return 0 end end error("нет Osi." .. k) end})
 """
 
 
@@ -117,8 +132,8 @@ class Game:
         g.py_require = lambda p: lua.execute((LUA / p).read_text("utf-8"))
         lua.execute(MOCK)
         lua.execute("math.floor = math.floor")
-        cfg = {**common.DEFAULTS, "api_key": "k", "url": f"http://127.0.0.1:{server.server_port}/", "min_interval_sec": 0}
-        self.brain = Brain(cfg, self.dir / "memory.json")
+        cfg = {**common.DEFAULTS, "api_key": "k", "url": f"http://127.0.0.1:{server.server_port}/", "min_interval_sec": 0, "retry_sec": 0}
+        self.brain = Brain(cfg)
         self.out, self.inp = common.Outbox(self.dir / "res.json"), common.Inbox(self.dir / "req.json")
         self.inp.poll()
 
@@ -130,6 +145,15 @@ class Game:
         self.lua.execute((LUA / "BootstrapServer.lua").read_text("utf-8"))
         self.lua.globals().subs.SessionLoaded()
         return self
+
+    def add(self, guid, name, x, player=None, tpl=None, enemy=None, faction=None):
+        self.lua.globals().person(guid, name, x, player, tpl, enemy, faction)
+
+    def fire(self, event, *args):
+        self.lua.globals().listeners[event](*args)
+
+    def info(self):
+        return " | ".join(str(m.get("text") or m.get("roll")) for m in self.said())
 
     def speak(self, text=None, user=65536, speaking=False, loud="normal"):
         self.lua.globals().Channels.Speech.h(self.lua.table_from({"text": text, "speaking": speaking, "loud": loud}), user)
@@ -218,10 +242,10 @@ def test_companion_only_by_name():
     g.lua.globals().person(AST, "Астарион", 1, True, "S_Player_Astarion")
     reply()
     g.speak("Эй, ты кто?")
-    assert g.turn()[0]["npc"]["id"] == GOB
+    assert g.turn()[0]["key"] == GOB
     reply("Да, милый?")
-    g.speak("А ты что скажешь, АСТАРИОНА не спрашивали?")
-    assert g.turn()[0]["npc"]["id"] == AST
+    g.speak("А ты что скажешь, Астарен?")
+    assert g.turn()[0]["key"] == AST
 
 
 def test_comments_on_death():
@@ -232,6 +256,7 @@ def test_comments_on_death():
     g.lua.globals().listeners.KilledBy("X_" + STORY, HERO, "H_" + HERO, 0)
     r = g.turn()[0]
     assert r["kind"] == "event" and "Тав убивает: Крестьянин" in r["events"][0]
+    assert any("убивает: Крестьянин" in f for f in r["facts"])
     assert g.said()[-1]["text"] == "Ты зачем его?!"
 
 
@@ -255,7 +280,7 @@ def test_bad_ai_answers():
     Fake.codes[:] = [401]
     g.speak("Привет")
     g.turn()
-    assert g.said() == [] and "неверный API-ключ" in list(g.lua.globals().logs.values())[-1]
+    assert "неверный API-ключ" in g.info() and "неверный API-ключ" in list(g.lua.globals().logs.values())[-1]
     Fake.replies.append({"say": None, "severity": "много", "check": "да", "line": "x"})
     g.speak("Ну?")
     g.turn()
@@ -305,4 +330,218 @@ def test_pak_readable():
     for i in range(n):
         name, lo, hi, part, fl, sz, un = struct.unpack_from("<256sIHBBII", table, i * 272)
         names[name.rstrip(b"\0").decode()] = d[lo:lo + sz]
-    assert names["Mods/LivingDnD/meta.lsx"] == (ROOT / "mod/Mods/LivingDnD/meta.lsx").read_bytes() and n == 5
+    assert names["Mods/LivingDnD/meta.lsx"] == (ROOT / "mod/Mods/LivingDnD/meta.lsx").read_bytes() and n == 12
+
+
+GOB2, BOSS = "20000000-0000-0000-0000-000000000003", "20000000-0000-0000-0000-000000000004"
+
+
+def check(dc=10, skill="Intimidation"):
+    Fake.replies.append({"say": "", "check": {"skill": skill, "dc": dc, "goal": "разойтись"}, "line": 1})
+
+
+def camp(boss=False):
+    g = Game().server()
+    g.add(GOB, "Гоблин Брак", 5, enemy=True, faction="gob")
+    g.add(GOB2, "Гоблин Зург", 7, tpl="S_GOB_Guard", enemy=True, faction="gob")
+    if boss:
+        g.add(BOSS, "Рагзлин", 9, tpl="S_GOB_DrorRagzlin_Ragzlin", enemy=True, faction="gob")
+    return g
+
+
+def test_peace_ends_fight_and_gives_same_xp_once():
+    g = camp(boss=True)
+    for x in (GOB, GOB2, BOSS):
+        g.lua.globals().people[x].combat = 1
+    g.lua.globals().die = 18
+    check(), reply("Ладно, ладно!", action={"type": "truce"})
+    g.speak("Бросайте оружие, или Абсолют сожжёт вас"), g.turn(), g.turn()
+    p = g.lua.globals().people
+    assert (p[GOB].combat, p[GOB2].combat, p[BOSS].combat) == (0, 0, 1)
+    assert dict(g.lua.globals().xp) == {HERO: 80, PAL: 80}  # 40 за каждого, босс дерётся
+    assert "+80 опыта" in g.info()
+    g.lua.globals().Truce(GOB, HERO)
+    assert g.lua.globals().xp[HERO] == 80
+    g.fire("AttackedBy", "G_" + GOB, "H_" + HERO, HERO, "Fire", 1, "", 0)
+    assert g.fights()[-1] == ["combat", GOB, HERO] and p[GOB].can == 1
+
+
+def test_peace_before_fight():
+    g = camp()
+    g.lua.globals().die = 18
+    check(), reply("Проходи.", action={"type": "truce"})
+    g.speak("Мы свои, от Минтары"), g.turn(), g.turn()
+    assert g.lua.globals().xp[PAL] == 80 and g.lua.globals().people[GOB2].can == 0
+
+
+def test_failed_check_gives_nothing():
+    g = camp()
+    g.lua.globals().die = 2
+    check(), reply("Враньё!", 1, action={"type": "truce"})
+    g.speak("Мы свои"), g.turn(), g.turn()
+    assert dict(g.lua.globals().xp) == {} and not g.lua.globals().people[GOB].can
+
+
+def test_boss_cannot_be_talked_down():
+    g = Game().server()
+    g.lua.globals().people[GOB] = None
+    g.add(BOSS, "Рагзлин", 4, tpl="S_GOB_DrorRagzlin_Ragzlin", enemy=True)
+    g.lua.globals().people[BOSS].combat = 1
+    g.lua.globals().die = 20
+    check(), reply("Ха!", action={"type": "truce"})
+    g.speak("Сдавайся"), g.turn()
+    assert g.turn()[0]["allowed"] == ["weaken"] and g.lua.globals().people[BOSS].combat == 1
+
+
+def test_calming_hot_npc_gives_xp():
+    g = Game().server()
+    reply("Следи за языком!", 2), g.speak("Урод"), g.turn()
+    g.lua.globals().die = 18
+    check(), reply("Ладно, прощаю", -1), g.speak("Уйди с дороги, или пожалеешь"), g.turn(), g.turn()
+    assert g.fights() == [] and g.lua.globals().xp[HERO] == 40
+
+
+def test_players_chat_is_ignored():
+    g = Game().server()
+    Fake.replies.append({"ignore": True, "say": ""})
+    g.speak("Лия, у тебя зелья остались?"), g.turn()
+    assert g.said() == []
+
+
+def test_npc_answers_when_party_never_shuts_up():
+    g = Game().server()
+    g.speak("Эй, гоблин!")
+    reqs = []
+    for _ in range(8):
+        g.speak(speaking=True, user=131072)
+        reqs += [1 for _ in g.inp.poll()]
+        g.lua.globals().advance(2000)
+    assert len(g.inp.poll()) + len(reqs) == 1
+
+
+def spy_game():
+    g = Game().server()
+    g.add(GOB, "Гоблин Брак", 9, enemy=True, faction="gob")
+    g.add(GOB2, "Гоблин Зург", 25, enemy=True, faction="gob")
+    Fake.replies.append({"say": "Ага...", "action": {"type": "report"}, "remember": "ночью нападут на лагерь"})
+    g.speak("Ночью перережем весь лагерь")
+    r = g.turn(13000)
+    assert r[0]["kind"] == "overheard" and r[0]["allowed"] == ["report"]
+    assert list(g.lua.globals().moves[1].values()) == [GOB, GOB2]
+    return g
+
+
+def test_spy_reports_and_raises_dc():
+    g = spy_game()
+    g.lua.globals().advance(21000)
+    assert "предупредил своих" in g.info()
+    g.add(HERO, "Тав", 22, True)
+    check(10), reply()
+    g.speak("Мы мирные торговцы"), g.turn()
+    assert "СЛ 14" in g.info()
+    assert "ночью нападут на лагерь" in g.turn()[0]["facts"][0]
+
+
+def test_spy_can_be_stopped():
+    g = spy_game()
+    g.lua.globals().people[GOB].dead = 1
+    g.lua.globals().advance(21000)
+    assert "предупредил" not in g.info()
+
+
+def test_trader_prices_memory_theft_and_gifts():
+    g = Game().server()
+    g.lua.execute("Osi.CanTrade = function() return 1 end")
+    item = "30000000-0000-0000-0000-000000000001"
+    g.add(item, "Меч", 0)
+    key = GOB + HERO
+    g.lua.globals().Osi.IsCharacter = g.lua.eval('function(x) return x:sub(1, 1) == "3" and 0 or 1 end')
+    g.fire("RequestTrade", HERO, GOB, 0, "")
+    g.fire("MovedFromTo", item, GOB, HERO, 1)
+    g.lua.globals().gold = 380
+    g.fire("TradeEnds", HERO, GOB)
+    assert g.lua.globals().attitudes[key] == 8
+    reply(), g.speak("Привет")
+    r = g.turn()[0]
+    assert r["trade"]["spent"] == 120 and r["trade"]["items"] == ["продал герою: Меч"] and r["npc"]["attitude"] == 1
+    g.fire("MovedFromTo", item, HERO, GOB, 0)
+    assert g.lua.globals().attitudes[key] == 24
+    assert g.lua.globals().attitudes[GOB + PAL] is None  # у второго игрока свои отношения
+
+
+def test_crime_spoils_attitude():
+    g = Game().server()
+    g.lua.globals().Ext.Entity.Get = g.lua.eval("function(x) return people[x] and people[x].e end")
+    none = "NULL_00000000-0000-0000-0000-000000000000"
+    g.fire("CrimeIsRegistered", GOB, "Steal", 1, none, HERO, none, none, none)
+    assert g.lua.globals().attitudes[GOB + HERO] == -24
+
+
+def test_haggle_discount_and_bribe():
+    g = Game().server()
+    g.lua.execute("Osi.CanTrade = function() return 1 end")
+    g.lua.globals().die = 18
+    check(skill="Persuasion"), reply("Ладно, уступлю", action={"type": "discount", "amount": 90})
+    g.speak("Скинь цену постоянному клиенту"), g.turn(), g.turn()
+    g.fire("RequestTrade", HERO, GOB, 0, "")
+    g.lua.globals().gold = 400
+    g.fire("TradeEnds", HERO, GOB)
+    assert g.lua.globals().gold == 425  # не больше 25%
+    reply("Другой разговор", action={"type": "bribe", "amount": 100})
+    g.speak("Держи сотню"), g.turn()
+    assert g.lua.globals().gold == 425
+    g.lua.globals().Channels.Speech.h(g.lua.table_from({"confirm": True}), 65536)
+    g.lua.globals().advance(500)
+    assert g.lua.globals().gold == 325
+
+
+def test_corpse_investigation():
+    g = Game().server()
+    g.add(STORY, "Крестьянин", 60)
+    g.lua.globals().people[HERO].e.Transform.Transform.Translate[1] = 60
+    g.fire("KilledBy", STORY, HERO, HERO, 0)
+    g.lua.globals().people[STORY].dead = 1
+    g.lua.globals().advance(30000)
+    assert g.inp.poll() == []
+    g.add(GOB, "Стражник", 62)
+    reply("Кто это сделал?!")
+    r = g.turn(5000)[0]
+    assert r["kind"] == "event" and r["case"]["victim"] == "Крестьянин" and not any("Тав" in f for f in r["facts"])
+    reply("Это ты!", 1, action={"type": "accuse"})
+    g.speak("Да я его и зарезал, ха")
+    r = g.turn()[0]
+    assert {"accuse", "clear"} <= set(r["allowed"])
+    assert "обвиняет Тав" in g.info()
+
+
+def test_master_check_status_quest_and_journal():
+    g = Game().server()
+    g.lua.globals().die = 18
+    g.fire("CastedSpell", HERO, "Projectile_FireBolt", "", "", 0)
+    check(skill="Athletics")
+    reply("Плита поддаётся.", status={"id": "BLESS", "turns": 9},
+          quest={"type": "kill", "count": 1, "title": "Убей крысу", "reward": 9999})
+    g.speak("Мастер, я поднимаю плиту"), g.turn()
+    r = g.turn()[0]
+    assert r["kind"] == "master_outcome" and "Projectile_FireBolt" in r["journal"]["recent"][0]
+    assert ["status", HERO, "BLESS"] in g.fights()
+    g.add(STORY, "Крыса", 60)
+    g.fire("KilledBy", STORY, HERO, HERO, 0)
+    assert g.lua.globals().gold == 540 and "Получено 40 зм" in g.info()
+
+
+def test_lore_hidden_until_act():
+    lore = __import__("brain").load_lore()
+    act = lambda r: " ".join(__import__("brain").lore_for(lore, "S_GOB_Ketheric_01", r)[1])
+    assert "Миркула" not in act("WLD_Main_A") and "Миркула" in act("SCL_Main_A")
+    assert __import__("brain").lore_for(lore, "GOB_Gutter", "WLD_Main_A") == (None, [])
+
+
+def test_save_is_plain_json_and_bounded():
+    g = Game().server()
+    for i in range(400):
+        g.lua.globals().AddFact(f"{i:08d}-0000-0000-0000-000000000000", "ф" * 500)
+        g.fire("CastedSpell", HERO, f"spell{i}", "", "", 0)
+    v = to_py(g.lua.globals().PersistentVars)
+    assert len(v["npc"]) <= 151 and len(v["journal"][HERO]["log"]) == 100 and v["journal"][HERO]["counts"]["Заклинания и приёмы"] == 400
+    json.dumps(v)
