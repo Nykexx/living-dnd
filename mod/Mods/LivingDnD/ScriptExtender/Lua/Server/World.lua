@@ -3,7 +3,8 @@ local lastComment = -ECO_COMMENT_MS
 local corpses = {}
 
 function Comment(guid, char, actor, extra)
-    if Now() - lastComment < (Economy() and ECO_COMMENT_MS or COMMENT_EVERY_MS) or Waiting[guid] or Pending[guid] then return false end
+    if Now() - lastComment < (Economy() and ECO_COMMENT_MS or COMMENT_EVERY_MS)
+        or (Focus.npc ~= guid and not QuietNow()) or Waiting[guid] or Pending[guid] then return false end
     lastComment = Now()
     AskNpc(guid, { lines = {}, chars = { char } }, extra)
     Waiting[guid].actor = actor
@@ -125,7 +126,7 @@ function SearchCorpses()
                     StateOf(g).case = { victim = c.name }
                     AddEvent(what, c.guid)
                     AddRumor(Osi.GetRegion(g), "Найдено тело: " .. c.name .. ". Убийца неизвестен.")
-                    if suspect then Partner[suspect] = { npc = g, at = Now() } end
+                    if suspect then SetFocus(g) end
                     if IsProtected(g) then Osi.LookAtEntity(g, c.guid, 5.0) else Osi.CharacterMoveTo(g, c.guid, "Run", "") end
                     return
                 end

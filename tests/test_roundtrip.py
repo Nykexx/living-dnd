@@ -77,6 +77,9 @@ Osi = setmetatable({
   TeleportToPosition = function(g, x, y, z) P(g).e.Transform.Transform.Translate = {x, y, z} end, GetGender = function() return "Male" end, GetLevel = function() return 1 end, GetRegion = function() return "WLD_Main_A" end,
   GetDistanceTo = function(a, b) return math.abs(P(a).e.Transform.Transform.Translate[1] - P(b).e.Transform.Transform.Translate[1]) end,
   Random = function() return die - 1 end, CalculatePassiveSkill = function() return 13 end,
+  GetAbility = function(g, a) return (P(g).abilities or {})[a] or 10 end,
+  HasActiveStatus = function(g, st) return st == "KNOCKED_OUT" and P(g).out and 1 or 0 end,
+  HasActiveStatusWithGroup = function(g, gr) return gr == "SG_Sleeping" and P(g).asleep and 1 or 0 end,
   GetHostCharacter = function() return users[65537] end,
   SetRelationTemporaryHostile = function(a, b) table.insert(calls, {"hostile", a, b}) end,
   EnterCombat = function(a, b) P(a).combat = 1; table.insert(calls, {"combat", a, b}) end,
@@ -346,7 +349,7 @@ def test_pak_readable():
     for i in range(n):
         name, lo, hi, part, fl, sz, un = struct.unpack_from("<256sIHBBII", table, i * 272)
         names[name.rstrip(b"\0").decode()] = d[lo:lo + sz]
-    assert names["Mods/LivingDnD/meta.lsx"] == (ROOT / "mod/Mods/LivingDnD/meta.lsx").read_bytes() and n == 14
+    assert names["Mods/LivingDnD/meta.lsx"] == (ROOT / "mod/Mods/LivingDnD/meta.lsx").read_bytes() and n == 15
 
 
 GOB2, BOSS = "20000000-0000-0000-0000-000000000003", "20000000-0000-0000-0000-000000000004"
@@ -648,7 +651,7 @@ def test_escape_makes_wanted_and_master_can_free():
     g.lua.globals().advance(45000)
     g.lua.globals().die = 18
     check(skill="SleightOfHand"), reply("Замок щёлкает.", escape=True)
-    g.speak("Мастер, вскрываю замок"), g.turn(), g.turn()
+    g.speak("Мастер, вскрываю замок"), g.turn(), g.turn(), g.turn()
     assert "удачный побег" in g.info() and not g.lua.globals().PersistentVars.jail[HERO]
 
 
@@ -832,3 +835,139 @@ def test_action_without_words_gets_a_line():
     reply("", action={"type": "alarm"}), g.speak("Щас всех порешу")
     g.turn()
     assert "Эй, все сюда!" in g.info()
+
+
+def master(target="Гоблин Брак", say="Ты хватаешь его за шиворот.", check=None, **k):
+    Fake.replies.append({"say": say, "target": target, "check": check, **k})
+
+
+FORCE = {"skill": "Intimidation", "ability": "Strength", "dc": 15, "goal": "сознаться"}
+
+
+def test_intimidation_through_strength():
+    g = Game().server(economy=True)
+    L = g.lua.globals()
+    g.no_hails(GOB)
+    L.people[HERO].abilities = g.lua.table_from({"Strength": 18, "Charisma": 8})
+    L.die = 10
+    master(check=FORCE, violent=True), reply("Пусти! Скажу, всё скажу!")
+    g.speak("Мастер, я приподнимаю его за шиворот")
+    L.advance(1000)
+    g.speak("и говорю: ты кого обмануть пытаешься?")
+    r = g.turn() + g.turn()
+    assert "шиворот и говорю" in r[0]["text"] and r[0]["targets"][0]["name"] == "Гоблин Брак"
+    assert r[1]["kind"] == "outcome" and r[1]["success"] and r[1]["lines"][0]["deed"]
+    said = g.said()
+    assert [m["kind"] for m in said] == ["master", "roll", "npc"]
+    assert "Запугивание (Сила): 10 + 8 = 18" in said[1]["roll"]  # 3 - (-1) + 4
+    assert L.PersistentVars.npc[GOB].att[HERO] == -3 and g.fights() == []
+
+
+def test_wake_and_interrogate_captive():
+    g = Game().server(economy=True)
+    L = g.lua.globals()
+    L.people[GOB].out, L.people[GOB].enemy = True, True
+    g.speak("Здравствуй, гоблин")
+    assert g.turn(7000) == []  # без сознания не слышит и не кричит
+    L.die = 2
+    master(check=FORCE, violent=True), reply("Пошёл ты!", 3, immediate=True, action={"type": "truce"})
+    g.speak("Мастер, я его бужу и начинаю пытать"), g.turn()
+    r = g.turn()
+    assert r[0]["npc"]["captive"] and r[0]["allowed"] == [] and g.fights() == []
+    reply("Воды..."), g.speak("Говори, гоблин")
+    assert len(g.turn()) == 1  # очнулся и теперь слышит обычную речь
+    L.people[GOB].out = None
+    L.advance(6000)
+    assert not L.PersistentVars.roused[GOB]
+
+
+def test_violence_is_witnessed_and_children_are_safe():
+    g = Game().server(economy=True)
+    L = g.lua.globals()
+    g.add(GOB2, "Стражник Пек", 8, tpl="DEN_Guard")
+    master(violent=True), reply("Помогите!")
+    g.speak("Мастер, бью его о стену"), g.turn(), g.turn()
+    assert L.PersistentVars.wanted[HERO] and L.PersistentVars.npc[GOB2].att[HERO] == -1
+    g = Game().server(economy=True)
+    g.lua.execute(CHILD_TAG % (GOB, "c"))
+    master(check=FORCE, violent=True), g.speak("Мастер, трясу его"), g.turn()
+    assert g.turn() == [] and "Детей" in g.info()
+
+
+def test_master_asks_to_roleplay():
+    g = Game().server(economy=True)
+    g.speak("Мастер, запугиваю через силу")
+    assert g.turn() == [] and "Отыграй" in g.info()
+    master(check=FORCE), reply("Понял, понял!"), g.speak("хватаю его за ворот и рычу в лицо")
+    r = g.turn()
+    assert r[0]["kind"] == "master" and "через силу: хватаю" in r[0]["text"]
+
+
+def talkers(g):
+    return [m["name"] for m in g.said() if m["kind"] == "npc"]
+
+
+def crowd():
+    g = Game().server(economy=True)
+    g.lua.globals().people[GOB].name = "Борк"
+    g.add(GOB2, "Олаф", 7)
+    g.no_hails(GOB), g.no_hails(GOB2)
+    return g
+
+
+def test_whole_party_shares_one_dialogue():
+    g = crowd()
+    reply("Чего вам, толпа?")
+    g.speak("Здравствуй, хозяин"), g.speak("Привет, любезный", user=131072)
+    r = g.turn()
+    assert len(r) == 1 and len(r[0]["lines"]) == 2 and len(r[0]["heroes"]) == 2
+    reply("Дорого"), g.speak("А скидку дашь?", user=131072)  # второй игрок вступает без приветствия
+    assert [x["key"] for x in g.turn()] == [GOB] and g.turn(30000) == []
+
+
+def test_other_npc_waits_in_queue():
+    g = crowd()
+    reply("Ну?"), reply("А меня чего зовёшь?")
+    g.speak("Борк, что продаёшь?")
+    g.lua.globals().advance(300)
+    g.speak("Олаф, а ты кто?", user=131072)
+    a = g.turn()
+    assert [x["key"] for x in a] == [GOB] and "Олаф ответит следом" in g.info()
+    b = g.turn()
+    assert [x["key"] for x in b] == [GOB2] and talkers(g) == ["Олаф"]
+    reply("Да"), g.speak("Правда?")  # разговор перешёл к Олафу для всех
+    assert [x["key"] for x in g.turn()] == [GOB2]
+
+
+def test_far_player_waits_for_a_pause():
+    g = crowd()
+    L = g.lua.globals()
+    L.people[PAL].e.Transform.Transform.Translate[1] = 40
+    L.people[GOB2].e.Transform.Transform.Translate[1] = 42
+    reply("Ну?"), g.speak("Здравствуй, хозяин"), g.turn()
+    g.speak("Привет, стражник", user=131072)
+    assert g.turn() == []
+    reply("Чего?")
+    assert [x["key"] for x in g.turn(15000)] == [GOB2]
+
+
+def test_nobody_butts_in_during_talk_or_game_dialogue():
+    g = Game().server(economy=True)
+    g.add(GOB2, "Олаф", 4)
+    g.no_hails(GOB)
+    reply("Ну?"), g.speak("Гоблин, привет"), g.turn(), g.said()
+    g.turn(12000)
+    assert talkers(g) == []
+    g.lua.execute("Osi.IsSpeakerReserved = function(c) return c == '%s' and 1 or 0 end" % PAL)
+    g.turn(120000)
+    assert talkers(g) == []
+    g.lua.execute("Osi.IsSpeakerReserved = function() return 0 end")
+    g.turn(12000)
+    assert talkers(g) == ["Олаф"]
+
+
+def test_farewell_ends_dialogue():
+    g = crowd()
+    reply("Бывай"), g.speak("Ну всё, хозяин, до свидания"), g.turn()
+    g.speak("Пойдём налево?")
+    assert g.turn() == []

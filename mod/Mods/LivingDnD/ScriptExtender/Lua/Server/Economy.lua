@@ -83,7 +83,7 @@ function BarkNaked(guid, char)
 end
 local lastBark = -math.huge
 function BarkEvent(guid, risen)
-    if Now() - lastBark < 25000 then return end
+    if Now() - lastBark < 25000 or not QuietNow() then return end
     lastBark = Now()
     bark(guid, pick(risen and pool(RISE, RISE_SWEAR) or pool(KILL, KILL_SWEAR)))
 end
@@ -113,4 +113,5 @@ local RACE_WORDS = {
     dragonborn = { "драконорожд", "ящер", "чешуйчат" }, goblin = { "гоблин", "сопл", "зелён", "зелен" }, human = { "человек", "мужик", "тётк", "тетк" },
 }
 function IsOpening(text, npc) return startsWord(text, RACE_WORDS[RaceOf(npc)] or {}) or startsWord(text, Yes(Osi.IsInCombat(npc)) and COMBAT or OPENERS) or startsWord(text, OPENERS) end
+function IsFarewell(text) return startsWord(text, { "пока ", "бывай", "прощай", "до свидан", "до встречи", "всего добр" }) end
 function IsRetort(text) return startsWord(text, RETORT, true) or startsWord(text, OPENERS) end

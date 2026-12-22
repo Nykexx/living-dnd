@@ -38,10 +38,6 @@ end
 
 local HAIL_EVERY_MS = 120000
 local lastHail = -HAIL_EVERY_MS
-local function talking(char) -- не перебиваем того, кто уже беседует
-    local p = Partner[char]
-    return p ~= nil and not p.hail and Now() - p.at < 20000
-end
 -- Прохожие сами замечают героев: голого всегда, остальных изредка и по одному разу.
 local function notice(onlyNaked)
     for _, row in ipairs(Osi.DB_Players:Get(nil)) do
@@ -58,14 +54,13 @@ local function notice(onlyNaked)
                         local what = naked and (NameOf(char) .. " расхаживает при всех без одежды")
                             or ("мимо проходит " .. NameOf(char) .. ", и NPC сам его окликает, зацепившись за внешность")
                         local eco = Economy()
-                        if eco and talking(char) then return true end
                         if eco then
                             if naked then BarkNaked(g, char) else BarkHail(g, char) end
                             if CanArrest(g, char) then Arrest(g, char) end
                         end
                         if eco or Comment(g, char, char, { kind = "event", what = what }) then
                             s.noticed[key] = true
-                            Partner[char] = { npc = g, at = Now(), hail = eco or nil }
+                            SetFocus(g, eco)
                             if not naked then lastHail = Now() end
                         end
                         return true
@@ -75,7 +70,7 @@ local function notice(onlyNaked)
         end
     end
 end
-function NoticeHeroes() return notice(true) or notice(false) end
+function NoticeHeroes() return not QuietNow() or notice(true) or notice(false) end
 
 -- Арест ----------------------------------------------------------------------
 local JAIL_SECONDS, DECIDE_MS, CELL_RADIUS = 180, 30000, 6
@@ -201,6 +196,36 @@ local function loadChildTags()
         if tag and string.find(string.upper(tostring(tag.Name)), "CHILD", 1, true) then childTags[id] = true end
     end
 end
+function IsChild(guid)
+    local ok, child = pcall(function()
+        if not childTags then loadChildTags() end
+        for _, id in ipairs(Ext.Entity.Get(guid).Tag.Tags) do if childTags[id] then return true end end
+        return false
+    end)
+    local n = Lower(NameOf(guid))
+    for _, w in ipairs({ "ребен", "ребён", "дитя", "мальчи", "девоч", "подрост", "малыш", "сирот" }) do
+        if string.find(n, w, 1, true) then return true end
+    end
+    return ok and child
+end
+-- Рукоприкладство видят: жертва и очевидцы это запомнят, а стража начнёт искать виновника.
+function Violence(guid, char)
+    local what = NameOf(char) .. " силой выбивает своё из " .. NameOf(guid)
+    ChangeAttitude(guid, char, -3)
+    AddFact(guid, NameOf(char) .. " применял ко мне силу")
+    LoveOf(guid, char).points = 0
+    AddEvent(what, guid)
+    Deed(char, "Допросы с пристрастием", "применяет силу: " .. NameOf(guid), true)
+    for _, n in ipairs(Near(guid, 15)) do
+        local g = n.guid
+        if not COMPANIONS[g] and not Yes(Osi.IsEnemy(g, char)) and Yes(Osi.HasLineOfSight(g, guid)) then
+            AddFact(g, "Своими глазами видел: " .. what)
+            ChangeAttitude(g, char, -1)
+            if IsGuard(g) and not Yes(Osi.IsEnemy(guid, char)) then Vars().wanted[char] = "нападение на жителя" end
+        end
+    end
+end
+
 function IsAdult(guid)
     local ok, adult = pcall(function()
         if not childTags then loadChildTags() end

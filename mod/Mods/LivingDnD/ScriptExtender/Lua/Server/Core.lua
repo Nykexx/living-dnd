@@ -34,7 +34,7 @@ end
 -- Всё, что должно откатываться вместе с сохранением, лежит здесь.
 function Vars()
     local p = PersistentVars
-    for _, k in ipairs({ "npc", "protect", "rumors", "quests", "truce", "journal", "xpPaid", "boss", "looks", "jail", "wanted" }) do p[k] = p[k] or {} end
+    for _, k in ipairs({ "npc", "protect", "rumors", "quests", "truce", "journal", "xpPaid", "boss", "looks", "jail", "wanted", "roused" }) do p[k] = p[k] or {} end
     return p
 end
 
@@ -104,7 +104,18 @@ function IsControlled(guid) -- управляется живым игроком
     return uid ~= nil and Bare(Osi.GetCurrentCharacter(uid)) == guid
 end
 
-function CanTalk(guid)
+-- "out": без сознания, "asleep": спит. Такой NPC не слышит и молчит, пока его не растолкают через мастера.
+function DownState(guid)
+    local ok, state = pcall(function()
+        if Yes(Osi.HasActiveStatus(guid, "KNOCKED_OUT")) or Yes(Osi.HasActiveStatusWithGroup(guid, "SG_Unconscious")) then return "out" end
+        return Yes(Osi.HasActiveStatusWithGroup(guid, "SG_Sleeping")) and "asleep" or nil
+    end)
+    return ok and state or nil
+end
+function IsCaptive(guid) return DownState(guid) == "out" end
+
+function CanTalk(guid, withDown)
+    if not withDown and not Vars().roused[guid] and DownState(guid) then return false end
     return Yes(Osi.IsCharacter(guid)) and not Yes(Osi.IsDead(guid)) and Yes(Osi.IsOnStage(guid))
         and not IsControlled(guid) and not Yes(Osi.IsSummon(guid)) and not Yes(Osi.IsSpeakerReserved(guid))
 end
@@ -114,7 +125,7 @@ local function positionOf(entity)
     return t and t.Translate
 end
 
-function Near(center, radius) -- NPC вокруг, от ближнего к дальнему
+function Near(center, radius, withDown) -- NPC вокруг, от ближнего к дальнему
     local me = Ext.Entity.Get(center)
     local p, out = me and positionOf(me), {}
     if not p then return out end
@@ -124,7 +135,7 @@ function Near(center, radius) -- NPC вокруг, от ближнего к да
             local dx, dy, dz = p[1] - q[1], p[2] - q[2], p[3] - q[3]
             local d = math.sqrt(dx * dx + dy * dy + dz * dz)
             local guid = e.Uuid.EntityUuid
-            if d <= radius and guid ~= center and CanTalk(guid) then table.insert(out, { guid = guid, dist = d }) end
+            if d <= radius and guid ~= center and CanTalk(guid, withDown) then table.insert(out, { guid = guid, dist = d }) end
         end
     end
     table.sort(out, function(a, b) return a.dist < b.dist end)

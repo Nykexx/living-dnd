@@ -1,5 +1,4 @@
-local HAIL_REPLY_MS = 25000 -- столько ждём ответа на выкрик
-local STICKY_MS, SPEAKING_MAX_MS, GATHER_MS, GATHER_MAX_MS = 60000, 25000, 1200, 12000
+local SPEAKING_MAX_MS, GATHER_MS, GATHER_MAX_MS = 25000, 1200, 12000
 local ADDRESS_RADIUS = 6 -- дальше обычная речь не считается обращением, её можно только подслушать
 
 -- Обращение по имени: "Астариона", "Астарион, ..." Последняя буква отброшена из-за падежей.
@@ -15,10 +14,8 @@ end
 local function choosePartner(char, heard, text, loud)
     text = Lower(text)
     for _, n in ipairs(heard) do if isNamed(text, n.guid) then return n end end
-    local old = Partner[char]
-    local fresh = old and Now() - old.at < (old.hail and HAIL_REPLY_MS or STICKY_MS)
-    if fresh and not (old.hail and not IsRetort(text)) then
-        for _, n in ipairs(heard) do if n.guid == old.npc then return n end end
+    if FocusActive() and not (Focus.hail and not IsRetort(text)) then -- вся группа в одном разговоре
+        for _, n in ipairs(heard) do if n.guid == Focus.npc then return n end end
     end
     for _, n in ipairs(heard) do
         -- спутники всегда рядом, поэтому без имени уступают слово остальным
@@ -45,8 +42,16 @@ Channels.Speech:SetHandler(function(d, user)
     local npc = choosePartner(char, heard, text, d.loud)
     Overhear(char, heard, npc and npc.guid, text)
     if not npc then return end
-    Partner[char] = { npc = npc.guid, at = Now() }
     local talk = Pending[npc.guid] or { lines = {}, chars = {}, first = Now() }
+    if not FocusActive() then
+        SetFocus(npc.guid)
+    elseif Focus.npc ~= npc.guid and not Pending[npc.guid] then
+        -- кто стоит далеко от общего разговора, ждёт его паузы; кто рядом, сменит собеседника сразу после ответа
+        talk.wait = not Within(char, Focus.npc, RADIUS.normal)
+        Tell({ kind = "info", text = "Сейчас говорит " .. NameOf(Focus.npc) .. ". " .. NameOf(npc.guid) .. " ответит следом." })
+    elseif Focus.npc == npc.guid then
+        Focus.at, Focus.hail = Now(), nil
+    end
     Pending[npc.guid] = talk
     talk.at, talk.dist = Now(), npc.dist
     if #talk.lines < 12 then
@@ -63,6 +68,7 @@ local function describe(guid, char)
         level = Osi.GetLevel(guid), distance = d and math.floor(d), hp = Osi.GetHitpointsPercentage(guid),
         enemy = Yes(Osi.IsEnemy(guid, char)), inCombat = Yes(Osi.IsInCombat(guid)), companion = COMPANIONS[guid] or false,
         trader = Yes(Osi.CanTrade(guid)), protected = IsProtected(guid), boss = IsBoss(guid), alerted = s.alert or false, truce = Vars().truce[guid] or false,
+        captive = IsCaptive(guid) or nil, asleep = DownState(guid) == "asleep" or nil,
         tension = s.tension, warned = s.warned, attitude = Attitude(guid, char),
     }
 end
@@ -71,7 +77,7 @@ end
 local function allowedFor(guid, char, npc, s, kind, extra)
     local success = extra and extra.success
     local a = {}
-    if npc.companion then return a end
+    if npc.companion or npc.captive then return a end -- пленник только говорит
     if kind == "overheard" then
         a.report = true
     elseif npc.enemy and not npc.truce then
@@ -92,7 +98,7 @@ local function allowedFor(guid, char, npc, s, kind, extra)
             local love = LoveOf(guid, char)
             a.flirt = love.refusals < 2 or nil
             -- только после успешного обаяния и настоящей симпатии, не из страха и не за деньги
-            a.night = success and (extra.skill == "Persuasion" or extra.skill == "Performance") and love.points >= 5
+            a.night = success and not extra.violent and (extra.skill == "Persuasion" or extra.skill == "Performance") and love.points >= 5
                 and love.refusals < 2 or nil
         end
     end
@@ -126,7 +132,7 @@ function AskNpc(guid, talk, extra)
         end
     end
     for k, v in pairs(extra or {}) do req[k] = v end
-    Ask(guid, req, { talk = talk, allowed = allowed, others = others, success = extra and extra.success })
+    Ask(guid, req, { talk = talk, allowed = allowed, others = others, success = extra and extra.success, violent = extra and extra.violent, deed = extra and extra.deed })
 end
 
 function SayAs(guid, text)
@@ -161,6 +167,19 @@ local function act(guid, char, a, w)
     end
 end
 
+-- Бросок против NPC, после которого он отвечает на исход. extra.deed: герой не только говорил, но и действовал.
+function CheckAgainst(guid, char, talk, check, extra)
+    local harder = StateOf(guid).alert and 4 or 0 -- предупреждён, поэтому верит хуже
+    if Yes(Osi.IsInCombat(guid)) and not IsCaptive(guid) then -- в бою уговаривать всё труднее, и не больше трёх раз
+        local tries = CombatTries[guid] or 0
+        if tries >= 3 then return SayAs(guid, "Хватит болтать!") end
+        CombatTries[guid], harder = tries + 1, harder + tries * 2
+    end
+    local success = RollCheck(char, check, harder)
+    AskNpc(guid, talk, { kind = "outcome", success = success, goal = check.goal, skill = check.skill, ability = check.ability,
+        deed = extra and extra.deed, violent = extra and extra.violent })
+end
+
 function HandleNpc(guid, w, a)
     if Yes(Osi.IsDead(guid)) then return end
     local talk, chars = w.talk, w.talk.chars
@@ -168,31 +187,27 @@ function HandleNpc(guid, w, a)
     if w.actor then -- за увиденное отвечает тот, кто это сделал, и только если это игрок
         if Yes(Osi.IsPlayer(w.actor)) then char = w.actor else a.severity = 0 end
     end
-    for _, p in pairs(Partner) do if p.npc == guid and #talk.lines > 0 then p.at = Now() end end
+    if #talk.lines > 0 and w.kind ~= "overheard" and Focus.npc == guid then
+        Focus.at = Now()
+        for _, p in pairs(Partner) do p.at = Now() end
+    end
 
     if w.kind == "speech" and type(a.check) == "table" and SKILLS[a.check.skill] then
-        local extra = StateOf(guid).alert and 4 or 0 -- предупреждён, поэтому верит хуже
-        if Yes(Osi.IsInCombat(guid)) then -- в бою уговаривать всё труднее, и не больше трёх раз
-            local tries = CombatTries[guid] or 0
-            if tries >= 3 then
-                SayAs(guid, "Хватит болтать!")
-                return
-            end
-            CombatTries[guid], extra = tries + 1, extra + tries * 2
-        end
-        local success = RollCheck(char, a.check, extra)
-        AskNpc(guid, talk, { kind = "outcome", success = success, goal = a.check.goal, skill = a.check.skill })
-        return
+        return CheckAgainst(guid, char, talk, a.check, w)
     end
 
     local say = tostring(a.say or "")
     if w.kind == "speech" and a.ignore == true then -- игроки говорят между собой
         for _, l in ipairs(talk.lines) do AddTurn(guid, "(подслушано) " .. l.name .. ": " .. l.text) end
-        for c, p in pairs(Partner) do if p.npc == guid then Partner[c] = nil end end
+        if Focus.npc == guid then -- одна реплика в сторону разговор не обрывает
+            Focus.ignored = Focus.ignored + 1
+            if Focus.ignored >= 2 then ClearFocus() end
+        end
         if w.allowed.report then act(guid, char, a, w) end
         return
     end
     if say ~= "" then SayAs(guid, say) end
+    if Focus.npc == guid and w.kind ~= "overheard" then Focus.ignored = 0 end
     if w.kind == "overheard" then return act(guid, char, a, w) end
     for _, l in ipairs(talk.lines) do AddTurn(guid, l.name .. ": " .. l.text) end
     AddTurn(guid, NameOf(guid) .. ": " .. say)
@@ -200,6 +215,7 @@ function HandleNpc(guid, w, a)
     known.talked = known.talked or {}
     if #talk.lines > 0 then for _, c in ipairs(chars) do known.talked[c] = true end end
     local wasHot = StateOf(guid).warned
+    if w.success then a.severity, a.immediate = math.min(tonumber(a.severity) or 0, 1), false end -- убедили или запугали: не бросается
     if type(a.remember) == "string" and a.remember ~= "" then
         AddFact(guid, a.remember)
         if a.rumor == true then AddRumor(Osi.GetRegion(char), a.remember) end
@@ -221,6 +237,7 @@ function HandleNpc(guid, w, a)
         QuestProgress("talk", guid)
         AddQuest(a.quest, char)
     end
+    if #talk.lines > 0 and Focus.npc == guid and IsFarewell(Lower(talk.lines[#talk.lines].text)) then ClearFocus() end
     local i = a.interject
     local other = type(i) == "table" and w.others[i.name]
     if other and type(i.say) == "string" and i.say ~= "" and CanTalk(other) then
@@ -240,12 +257,25 @@ local function someoneSpeakingNear(guid)
     return false
 end
 
+local QUEUE_QUIET_MS, QUEUE_MAX_MS = 15000, 45000
 function FlushTalks()
+    local busy, best = DialogBusy() or NativeDialog(), nil
     for guid, talk in pairs(Pending) do
-        if not Waiting[guid] and ((Now() - talk.at > GATHER_MS and not someoneSpeakingNear(guid))
-            or Now() - talk.first > GATHER_MAX_MS) then -- вчетвером тишины можно и не дождаться
+        if Yes(Osi.IsDead(guid)) then
             Pending[guid] = nil
-            if not Yes(Osi.IsDead(guid)) then AskNpc(guid, talk) end
+        elseif Now() - talk.at > QUEUE_MAX_MS then
+            Pending[guid] = nil
+            Tell({ kind = "info", text = NameOf(guid) .. " не дождался и занялся своими делами." })
+        elseif not busy and not Waiting[guid]
+            and ((Now() - talk.at > GATHER_MS and not someoneSpeakingNear(guid)) or Now() - talk.first > GATHER_MAX_MS) -- вчетвером тишины можно и не дождаться
+            and not (talk.wait and Focus.npc ~= guid and FocusActive(QUEUE_QUIET_MS))
+            and (not best or talk.first < Pending[best].first) then
+            best = guid
         end
     end
+    if not best then return end
+    local talk = Pending[best]
+    Pending[best] = nil
+    if Focus.npc ~= best then SetFocus(best) end
+    AskNpc(best, talk)
 end

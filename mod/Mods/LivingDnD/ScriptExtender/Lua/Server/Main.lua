@@ -26,11 +26,15 @@ Ext.Events.SessionLoaded:Subscribe(function()
             end
         end
         FlushTalks()
+        FlushMaster()
         FlushSpies()
     end)
     Every(4000, SearchCorpses)
     Every(6000, NoticeHeroes)
     Every(2000, GuardPrisoners)
+    Every(5000, function() -- очнулся сам: снова обычный NPC
+        for g in pairs(Vars().roused) do if not DownState(g) then Vars().roused[g] = nil end end
+    end)
     Every(120000, function() -- со временем NPC остывают
         for _, s in pairs(Vars().npc) do
             s.tension = math.max(0, s.tension - 1)

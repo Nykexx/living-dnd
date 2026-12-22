@@ -3,12 +3,26 @@ local MASTER_STATUS = { BLESS = true, BANE = true, PRONE = true, POISONED = true
 local deals, tradeStart, discounts = {}, {}, {}
 CombatTries = {}
 
+local NATIVE = { Athletics = "Strength", Acrobatics = "Dexterity", SleightOfHand = "Dexterity", Stealth = "Dexterity",
+    Arcana = "Intelligence", History = "Intelligence", Investigation = "Intelligence", Nature = "Intelligence", Religion = "Intelligence",
+    AnimalHandling = "Wisdom", Insight = "Wisdom", Medicine = "Wisdom", Perception = "Wisdom", Survival = "Wisdom",
+    Deception = "Charisma", Intimidation = "Charisma", Performance = "Charisma", Persuasion = "Charisma" }
+local ABILITIES = { Strength = "Сила", Dexterity = "Ловкость", Constitution = "Телосложение", Intelligence = "Интеллект",
+    Wisdom = "Мудрость", Charisma = "Харизма" }
+local function modifier(char, ability) return ((tonumber(Osi.GetAbility(char, ability)) or 10) - 10) // 2 end
+
 function RollCheck(char, c, extraDc)
     local dc = Int(c.dc, 5, 30, 15) + (extraDc or 0)
     local die = Osi.Random(20) + 1
     local bonus = (tonumber(Osi.CalculatePassiveSkill(char, c.skill)) or 10) - 10
+    local title, native = SKILLS[c.skill], NATIVE[c.skill]
+    -- навык через другую характеристику: мастерство остаётся, меняется модификатор
+    if native and ABILITIES[c.ability] and c.ability ~= native then
+        bonus = math.floor(bonus - modifier(char, native) + modifier(char, c.ability))
+        title = title .. " (" .. ABILITIES[c.ability] .. ")"
+    end
     local success = die == 20 or (die ~= 1 and die + bonus >= dc)
-    Tell({ kind = "roll", roll = string.format("%s, %s: %d %s %d = %d против СЛ %d. %s", NameOf(char), SKILLS[c.skill],
+    Tell({ kind = "roll", roll = string.format("%s, %s: %d %s %d = %d против СЛ %d. %s", NameOf(char), title,
         die, bonus < 0 and "-" or "+", math.abs(bonus), die + bonus, dc, success and "Успех!" or "Провал.") })
     Deed(char, success and "Удачные проверки" or "Проваленные проверки",
         (success and "успешно применяет навык: " or "неудачно применяет навык: ") .. SKILLS[c.skill])
@@ -30,7 +44,7 @@ function ApplyMood(guid, char, severity, immediate)
     if sev ~= 0 then ChangeAttitude(guid, char, -sev) end
     s.tension = Int(s.tension + sev, 0, 6, 0)
     if s.tension < WARN_AT then s.warned = false end
-    if sev <= 0 or Yes(Osi.IsInCombat(guid)) then return end
+    if sev <= 0 or Yes(Osi.IsInCombat(guid)) or IsCaptive(guid) then return end
     if IsProtected(guid) then
         s.tension = math.min(s.tension, ATTACK_AT - 1)
         s.warned = s.tension >= WARN_AT
