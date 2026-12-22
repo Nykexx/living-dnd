@@ -1,0 +1,7 @@
+dist/
+venv/
+voices/
+__pycache__/
+settings.json
+memory.json
+.pytest_cache/

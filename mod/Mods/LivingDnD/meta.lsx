@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<save>
+  <version major="4" minor="0" revision="9" build="331"/>
+  <region id="Config">
+    <node id="root">
+      <children>
+        <node id="Dependencies"/>
+        <node id="ModuleInfo">
+          <attribute id="Author" type="LSString" value="LivingDnD"/>
+          <attribute id="CharacterCreationLevelName" type="FixedString" value=""/>
+          <attribute id="Description" type="LSString" value="NPC слышат ваш голос и отвечают. Нужны Script Extender и программа-спутник."/>
+          <attribute id="Folder" type="LSString" value="LivingDnD"/>
+          <attribute id="LobbyLevelName" type="FixedString" value=""/>
+          <attribute id="MD5" type="LSString" value=""/>
+          <attribute id="MenuLevelName" type="FixedString" value=""/>
+          <attribute id="Name" type="LSString" value="Living DnD"/>
+          <attribute id="NumPlayers" type="uint8" value="4"/>
+          <attribute id="PhotoBooth" type="FixedString" value=""/>
+          <attribute id="StartupLevelName" type="FixedString" value=""/>
+          <attribute id="Tags" type="LSString" value=""/>
+          <attribute id="Type" type="FixedString" value="Add-on"/>
+          <attribute id="UUID" type="FixedString" value="6f0f4a52-3f0c-4c39-9d0e-7a5b1d2c8e41"/>
+          <attribute id="Version64" type="int64" value="36028797018963968"/>
+          <children>
+            <node id="PublishVersion"><attribute id="Version64" type="int64" value="36028797018963968"/></node>
+            <node id="Scripts"/>
+            <node id="TargetModes"><children><node id="Target"><attribute id="Object" type="FixedString" value="Story"/></node></children></node>
+          </children>
+        </node>
+      </children>
+    </node>
+  </region>
+</save>
