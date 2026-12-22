@@ -10,6 +10,6 @@ companion\venv\Scripts\python -c "import sys; sys.path.insert(0, 'companion'); i
 if not exist "%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Mods" mkdir "%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Mods"
 copy /y LivingDnD.pak "%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Mods\" || (pause & exit /b 1)
 echo.
-echo Готово. Хосту: впишите ключ Mistral в companion\settings.json
+echo Готово. Хосту: впишите ключ ИИ в companion\settings.json, см. README.md
 echo Затем включите мод Living DnD в BG3 Mod Manager и запустите start.bat
 pause

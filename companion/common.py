@@ -8,12 +8,19 @@ HERE = Path(__file__).resolve().parent
 KEEP = 30
 
 DEFAULTS = {
-    "api_key": "",
-    "url": "https://api.mistral.ai/v1/chat/completions",
-    "model": "mistral-small-latest",
-    "min_interval_sec": 1.1,
-    "retry_sec": 1.5,
-    "fallback": {"api_key": "", "url": "https://api.deepseek.com/chat/completions", "model": "deepseek-flash"},
+    # Используются только сервисы с ключом, сверху вниз. Лимит кончился: берётся следующий.
+    "providers": [
+        {"name": "Gemini", "api_key": "", "model": "gemini-flash-lite-latest", "min_interval_sec": 4,
+         "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"},
+        {"name": "Groq", "api_key": "", "model": "openai/gpt-oss-120b", "min_interval_sec": 2,
+         "url": "https://api.groq.com/openai/v1/chat/completions"},
+        {"name": "OpenRouter", "api_key": "", "model": "openrouter/free", "min_interval_sec": 3,
+         "url": "https://openrouter.ai/api/v1/chat/completions"},
+        {"name": "Mistral", "api_key": "", "model": "mistral-small-latest", "min_interval_sec": 1.1,
+         "url": "https://api.mistral.ai/v1/chat/completions"},
+        {"name": "DeepSeek", "api_key": "", "model": "deepseek-flash", "min_interval_sec": 0,
+         "url": "https://api.deepseek.com/chat/completions"},
+    ],
     "swearing": "strong",
     "game_dir": "",
     "whisper_model": "small",
@@ -34,6 +41,10 @@ def load_settings():
         path.write_text(json.dumps(DEFAULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     user = json.loads(path.read_text(encoding="utf-8-sig"))
     return {**DEFAULTS, **user}
+
+
+def active_providers(cfg):
+    return [p for p in cfg["providers"] if p.get("api_key")]
 
 
 def exchange_dir(cfg):

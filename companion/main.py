@@ -5,7 +5,7 @@ import threading
 import time
 
 from brain import Brain
-from common import Inbox, Outbox, exchange_dir, load_settings
+from common import Inbox, Outbox, active_providers, exchange_dir, load_settings
 
 
 def main():
@@ -28,8 +28,8 @@ def main():
 
     jobs = queue.Queue()
     requests = None
-    if cfg["api_key"]:
-        print("Режим хоста: ИИ включён,", cfg["model"])
+    if active_providers(cfg):
+        print("Режим хоста, ИИ:", ", ".join(p["name"] for p in active_providers(cfg)))
         brain, results, requests = Brain(cfg), Outbox(folder / "res.json"), Inbox(folder / "req.json")
 
         def think():

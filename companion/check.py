@@ -1,7 +1,7 @@
 """Проверка установки: что готово, а что нет. Игру запускать не нужно."""
 import time
 
-from common import HERE, exchange_dir, load_settings
+from common import HERE, active_providers, exchange_dir, load_settings
 
 
 def step(name, fn):
@@ -21,12 +21,10 @@ def main():
             raise RuntimeError("нет файла " + str(mod))
         return mod
 
-    def ai():
-        if not cfg["api_key"]:
-            return "ключа нет, это нормально для всех, кроме хоста"
+    def ai(provider):
         from brain import Brain
         t = time.time()
-        a = Brain(cfg).think('Верни JSON {"say": "приветствие"}', "Поздоровайся по-русски как стражник.")
+        a = Brain({**cfg, "providers": [provider]}).think('Верни JSON {"say": "приветствие"}', "Поздоровайся по-русски как стражник.")
         return f"{a.get('say')} ({time.time() - t:.1f} с)"
 
     def voices():
@@ -51,7 +49,10 @@ def main():
         return f"\"{listener.recognise(audio)}\" ({time.time() - t:.1f} с)"
 
     step("Мод на месте", folder)
-    step("ИИ", ai)
+    for p in active_providers(cfg):
+        step("ИИ " + p["name"], lambda p=p: ai(p))
+    if not active_providers(cfg):
+        print("[  - ] ИИ: ключей нет, это нормально для всех, кроме хоста")
     step("Голоса", voices)
     step("Микрофон и распознавание", hearing)
 

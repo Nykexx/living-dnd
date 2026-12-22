@@ -132,7 +132,8 @@ class Game:
         g.py_require = lambda p: lua.execute((LUA / p).read_text("utf-8"))
         lua.execute(MOCK)
         lua.execute("math.floor = math.floor")
-        cfg = {**common.DEFAULTS, "api_key": "k", "url": f"http://127.0.0.1:{server.server_port}/", "min_interval_sec": 0, "retry_sec": 0}
+        url = f"http://127.0.0.1:{server.server_port}/"
+        cfg = {**common.DEFAULTS, "providers": [{"name": n, "api_key": "k", "model": n, "url": url} for n in ("A", "B")]}
         self.brain = Brain(cfg)
         self.out, self.inp = common.Outbox(self.dir / "res.json"), common.Inbox(self.dir / "req.json")
         self.inp.poll()
@@ -277,10 +278,15 @@ def test_bad_ai_answers():
     g.speak("Привет")
     g.turn()
     assert g.said()[0]["text"] == "Живой"
-    Fake.codes[:] = [401]
+    assert Fake.seen[-1]["model"] == "B"  # у первого сервиса кончился лимит
+    for p in g.brain.providers:
+        p["until"] = 0
+    Fake.codes[:] = [401, 402]
     g.speak("Привет")
     g.turn()
-    assert "неверный API-ключ" in g.info() and "неверный API-ключ" in list(g.lua.globals().logs.values())[-1]
+    assert "A: неверный API-ключ; B: нужна оплата" in g.info()
+    for p in g.brain.providers:
+        p["until"] = 0
     Fake.replies.append({"say": None, "severity": "много", "check": "да", "line": "x"})
     g.speak("Ну?")
     g.turn()
