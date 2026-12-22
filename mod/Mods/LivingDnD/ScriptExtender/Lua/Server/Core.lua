@@ -34,7 +34,7 @@ end
 -- Всё, что должно откатываться вместе с сохранением, лежит здесь.
 function Vars()
     local p = PersistentVars
-    for _, k in ipairs({ "npc", "protect", "rumors", "quests", "truce", "journal", "xpPaid", "boss" }) do p[k] = p[k] or {} end
+    for _, k in ipairs({ "npc", "protect", "rumors", "quests", "truce", "journal", "xpPaid", "boss", "looks" }) do p[k] = p[k] or {} end
     return p
 end
 
@@ -139,6 +139,35 @@ end
 function AddEvent(text, where)
     table.insert(Events, { at = Now(), text = text, where = Bare(where) })
     if #Events > 40 then table.remove(Events, 1) end
+end
+
+-- Как герой выглядит со стороны. Любой части может не быть, поэтому каждая читается отдельно.
+function HeroLook(char)
+    local look = { name = NameOf(char), about = Vars().looks[char] }
+    local function read(key, fn)
+        local ok, v = pcall(fn)
+        if ok and v ~= nil and v ~= "" then look[key] = v end
+    end
+    local e = Ext.Entity.Get(char)
+    read("race", function() return Osi.GetRace(char, 1) end)
+    read("gender", function() return Osi.GetGender(char, 1) end)
+    read("level", function() return Osi.GetLevel(char) end)
+    read("hp", function() return math.floor(Osi.GetHitpointsPercentage(char)) end)
+    read("class", function()
+        return Ext.StaticData.Get(e.Classes.Classes[1].ClassUUID, "ClassDescription").DisplayName:Get()
+    end)
+    read("muscular", function() return e.CharacterCreationStats.BodyShape == 1 or nil end)
+    read("beard", function()
+        for _, id in ipairs(e.CharacterCreationAppearance.Visuals) do
+            local v = Ext.StaticData.Get(id, "CharacterCreationAppearanceVisual")
+            if v and string.find(tostring(v.SlotName), "Beard") then return true end
+        end
+    end)
+    read("armor", function()
+        local item = Osi.GetEquippedItem(char, "Breast")
+        return item and NameOf(item) or "без доспеха"
+    end)
+    return look
 end
 
 -- Журнал действий игрока. Важное (major) очевидцы запоминают надолго и разносят слухами.

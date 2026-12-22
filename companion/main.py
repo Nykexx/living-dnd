@@ -47,7 +47,7 @@ def main():
             while True:
                 text = input()
                 if text.strip():
-                    mic.send({"speaking": False, "text": text.strip(), "loud": "normal"})
+                    mic.send({"speaking": False, "text": text.strip(), "loud": "normal", "look": cfg["my_look"]})
         threading.Thread(target=typed, daemon=True).start()
         print("Пишите реплики и нажимайте Enter.")
     else:

@@ -551,3 +551,28 @@ def test_save_is_plain_json_and_bounded():
     v = to_py(g.lua.globals().PersistentVars)
     assert len(v["npc"]) <= 151 and len(v["journal"][HERO]["log"]) == 100 and v["journal"][HERO]["counts"]["Заклинания и приёмы"] == 400
     json.dumps(v)
+
+
+def test_npc_sees_heroes():
+    g = Game().server()
+    reply()
+    g.lua.globals().Channels.Speech.h(g.lua.table_from({"text": "Здорово!", "look": "толстый, усатый"}), 65536)
+    h = g.turn()[0]["heroes"]  # класса и бороды в имитации нет, это не должно мешать
+    assert h[0]["name"] == "Тав" and h[0]["race"] == "Goblin" and h[0]["about"] == "толстый, усатый" and len(h) == 1
+    prompt = Fake.seen[-1]["messages"][1]["content"]
+    assert "толстый, усатый" in prompt and any(t in prompt for t in __import__("brain").TEMPERS)
+
+
+def test_hero_class_and_beard():
+    g = Game().server()
+    g.lua.execute("""
+      local e = people["%s"].e
+      e.Classes = {Classes = {{ClassUUID = "c"}}}
+      e.CharacterCreationStats = {BodyShape = 1}
+      e.CharacterCreationAppearance = {Visuals = {"b"}}
+      Ext.StaticData.Get = function(id, t)
+        if t == "ClassDescription" then return {DisplayName = {Get = function() return "Бард" end}} end
+        return {SlotName = "Beard"}
+      end""" % HERO)
+    h = to_py(g.lua.globals().HeroLook(HERO))
+    assert h["class"] == "Бард" and h["beard"] and h["muscular"]

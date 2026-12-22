@@ -116,7 +116,7 @@ class Listener(threading.Thread):
                 if text:
                     kind = self.loudness.judge(result)
                     print(f"Вы ({kind}): {text}")
-                    self.out.send({"speaking": False, "text": text, "loud": kind})
+                    self.out.send({"speaking": False, "text": text, "loud": kind, "look": self.cfg["my_look"]})
                 else:
                     self.out.send({"speaking": False})
 

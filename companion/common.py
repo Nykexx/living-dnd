@@ -21,6 +21,8 @@ DEFAULTS = {
         {"name": "DeepSeek", "api_key": "", "model": "deepseek-flash", "min_interval_sec": 0,
          "url": "https://api.deepseek.com/chat/completions"},
     ],
+    # Как NPC видят вашего героя, например: "толстый, усатый, вечно пьяный". У каждого игрока своё.
+    "my_look": "",
     "swearing": "strong",
     "game_dir": "",
     "whisper_model": "small",

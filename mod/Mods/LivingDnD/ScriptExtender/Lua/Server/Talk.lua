@@ -34,6 +34,7 @@ Channels.Speech:SetHandler(function(d, user)
     if d.speaking ~= nil then Speaking[uid] = d.speaking and { at = Now(), char = char } or nil end
     if type(d.text) ~= "string" or d.text == "" then return end
     if Yes(Osi.IsSpeakerReserved(char)) then return end -- идёт обычный диалог игры
+    if type(d.look) == "string" then Vars().looks[char] = d.look ~= "" and Cut(d.look, 300) or nil end
     local text = Cut(d.text, 1200)
     if ForMaster(char, text) then return end
 
@@ -94,6 +95,14 @@ function AskNpc(guid, talk, extra)
     local req = { kind = kind, region = region, npc = npc, lines = talk.lines, events = EventsNear(guid),
         facts = s.facts, turns = s.turns, rumors = Vars().rumors[region] or {}, seen = s.seen, case = s.case, allowed = {}, others = {},
         trade = npc.trader and s.trade and s.trade[char] or nil }
+    local described = {}
+    req.heroes = {}
+    for _, c in ipairs(talk.chars) do
+        if not described[c] then
+            described[c] = true
+            table.insert(req.heroes, HeroLook(c))
+        end
+    end
     for k in pairs(allowed) do table.insert(req.allowed, k) end
     local others = {}
     for _, n in ipairs(Near(guid, RADIUS.normal)) do

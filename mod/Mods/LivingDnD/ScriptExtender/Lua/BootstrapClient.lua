@@ -62,7 +62,7 @@ end)
 Every(200, function()
     for _, m in ipairs(mic.poll()) do
         if not muted then
-            Channels.Speech:SendToServer({ speaking = m.speaking, text = m.text, loud = m.loud })
+            Channels.Speech:SendToServer({ speaking = m.speaking, text = m.text, loud = m.loud, look = m.look })
             if m.text and heard then heard.Label = "Вы: " .. m.text end
         end
     end
