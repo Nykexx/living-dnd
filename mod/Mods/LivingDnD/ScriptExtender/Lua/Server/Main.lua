@@ -73,6 +73,14 @@ Ext.RegisterConsoleCommand("dnd_master", function(_, value)
     Vars().masterSilent = value == "off"
     Log("мастер сам рассказывает: " .. tostring(value ~= "off"))
 end)
+Ext.RegisterConsoleCommand("dnd_economy", function(_, value)
+    Vars().economy = value ~= "off"
+    Log("экономный режим: " .. tostring(Economy()))
+end)
+Ext.RegisterConsoleCommand("dnd_swear", function(_, value)
+    Vars().noSwear = value == "off"
+    Log("мат в выкриках: " .. tostring(value ~= "off"))
+end)
 Ext.RegisterConsoleCommand("dnd_jail", function() MarkCell(Bare(Osi.GetHostCharacter())) end)
 Ext.RegisterConsoleCommand("dnd_free", function()
     for char in pairs(Vars().jail) do Release(char, "амнистия") end

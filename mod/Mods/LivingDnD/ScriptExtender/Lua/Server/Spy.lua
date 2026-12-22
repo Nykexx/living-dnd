@@ -1,6 +1,15 @@
 -- Подслушивание. Враг, услышавший важное, идёт докладывать своим, и его можно перехватить.
 local HEAR_MS, REPORT_MS = 12000, 20000
+local ECO_HEAR_MS, ECO_EVERY_MS, ECO_WORDS = 30000, 120000, 8 -- в экономном режиме шпион сначала копит услышанное
+local lastSpy = -math.huge
 local spies, reports = {}, {}
+
+local function worthThinking(s)
+    if not Economy() then return true end
+    local words = 0
+    for _, l in ipairs(s.lines) do for _ in string.gmatch(l.text, "%S+") do words = words + 1 end end
+    return words >= ECO_WORDS and Now() - lastSpy >= ECO_EVERY_MS
+end
 
 function Overhear(char, heard, partner, text)
     local line, ears, spy = NameOf(char) .. ": " .. text, 0, nil
@@ -24,9 +33,10 @@ end
 
 function FlushSpies()
     for g, s in pairs(spies) do
-        if Now() - s.since > HEAR_MS and not Waiting[g] and not Pending[g] then
+        if Now() - s.since > (Economy() and ECO_HEAR_MS or HEAR_MS) and not Waiting[g] and not Pending[g] then
             spies[g] = nil
-            if CanTalk(g) and not Yes(Osi.IsInCombat(g)) and not Vars().truce[g] then
+            if CanTalk(g) and not Yes(Osi.IsInCombat(g)) and not Vars().truce[g] and worthThinking(s) then
+                lastSpy = Now()
                 AskNpc(g, { lines = s.lines, chars = s.chars }, { kind = "overheard" })
             end
         end

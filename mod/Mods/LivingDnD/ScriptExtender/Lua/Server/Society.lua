@@ -38,6 +38,10 @@ end
 
 local HAIL_EVERY_MS = 120000
 local lastHail = -HAIL_EVERY_MS
+local function talking(char) -- не перебиваем того, кто уже беседует
+    local p = Partner[char]
+    return p ~= nil and not p.hail and Now() - p.at < 20000
+end
 -- Прохожие сами замечают героев: голого всегда, остальных изредка и по одному разу.
 local function notice(onlyNaked)
     for _, row in ipairs(Osi.DB_Players:Get(nil)) do
@@ -53,9 +57,15 @@ local function notice(onlyNaked)
                         and Yes(Osi.HasLineOfSight(g, char)) then
                         local what = naked and (NameOf(char) .. " расхаживает при всех без одежды")
                             or ("мимо проходит " .. NameOf(char) .. ", и NPC сам его окликает, зацепившись за внешность")
-                        if Comment(g, char, char, { kind = "event", what = what }) then
+                        local eco = Economy()
+                        if eco and talking(char) then return true end
+                        if eco then
+                            if naked then BarkNaked(g, char) else BarkHail(g, char) end
+                            if CanArrest(g, char) then Arrest(g, char) end
+                        end
+                        if eco or Comment(g, char, char, { kind = "event", what = what }) then
                             s.noticed[key] = true
-                            Partner[char] = { npc = g, at = Now() }
+                            Partner[char] = { npc = g, at = Now(), hail = eco or nil }
                             if not naked then lastHail = Now() end
                         end
                         return true

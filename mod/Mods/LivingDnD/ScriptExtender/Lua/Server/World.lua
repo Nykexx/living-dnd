@@ -1,9 +1,9 @@
-local COMMENT_EVERY_MS = 25000
-local lastComment = -COMMENT_EVERY_MS
+local COMMENT_EVERY_MS, ECO_COMMENT_MS = 25000, 120000
+local lastComment = -ECO_COMMENT_MS
 local corpses = {}
 
 function Comment(guid, char, actor, extra)
-    if Now() - lastComment < COMMENT_EVERY_MS or Waiting[guid] or Pending[guid] then return false end
+    if Now() - lastComment < (Economy() and ECO_COMMENT_MS or COMMENT_EVERY_MS) or Waiting[guid] or Pending[guid] then return false end
     lastComment = Now()
     AskNpc(guid, { lines = {}, chars = { char } }, extra)
     Waiting[guid].actor = actor
@@ -11,7 +11,15 @@ function Comment(guid, char, actor, extra)
 end
 
 -- Высказывается недавний собеседник, а если его нет, ближайший очевидец.
-local function react(text, where, actor)
+local function react(text, where, actor, risen)
+    if Economy() then
+        for _, n in ipairs(Near(where, 15)) do
+            if not COMPANIONS[n.guid] and not Yes(Osi.IsInCombat(n.guid)) and Yes(Osi.HasLineOfSight(n.guid, where)) then
+                return BarkEvent(n.guid, risen)
+            end
+        end
+        return
+    end
     for char, p in pairs(Partner) do
         if p.npc ~= where and Now() - p.at < 180000 and Within(where, p.npc, 30) and CanTalk(p.npc)
             and Comment(p.npc, char, actor, { kind = "event", what = text }) then
@@ -51,7 +59,7 @@ Ext.Osiris.RegisterListener("Resurrected", 1, "after", function(char)
     char = Bare(char)
     for i = #corpses, 1, -1 do if corpses[i].guid == char then table.remove(corpses, i) end end
     AddEvent(NameOf(char) .. " воскресает из мёртвых", char)
-    react(NameOf(char) .. " воскресает из мёртвых", char)
+    react(NameOf(char) .. " воскресает из мёртвых", char, nil, true)
 end)
 Ext.Osiris.RegisterListener("CastedSpell", 5, "after", function(caster, spell)
     if Yes(Osi.IsPlayer(caster)) then AddEvent(NameOf(caster) .. " применяет " .. tostring(spell), caster) end

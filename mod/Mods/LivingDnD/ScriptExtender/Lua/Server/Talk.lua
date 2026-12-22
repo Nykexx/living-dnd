@@ -1,3 +1,4 @@
+local HAIL_REPLY_MS = 15000 -- столько ждём ответа на выкрик
 local STICKY_MS, SPEAKING_MAX_MS, GATHER_MS, GATHER_MAX_MS = 60000, 25000, 1200, 12000
 local ADDRESS_RADIUS = 6 -- дальше обычная речь не считается обращением, её можно только подслушать
 
@@ -15,13 +16,15 @@ local function choosePartner(char, heard, text, loud)
     text = Lower(text)
     for _, n in ipairs(heard) do if isNamed(text, n.guid) then return n end end
     local old = Partner[char]
-    if old and Now() - old.at < STICKY_MS then
+    local fresh = old and Now() - old.at < (old.hail and HAIL_REPLY_MS or STICKY_MS)
+    if fresh and not (old.hail and not IsRetort(text)) then
         for _, n in ipairs(heard) do if n.guid == old.npc then return n end end
     end
     for _, n in ipairs(heard) do
         -- спутники всегда рядом, поэтому без имени уступают слово остальным
         local close = n.dist <= ADDRESS_RADIUS or loud == "shout" or Yes(Osi.IsInCombat(n.guid))
-        if close and not COMPANIONS[n.guid] and Yes(Osi.HasLineOfSight(n.guid, char)) then return n end
+        if close and not COMPANIONS[n.guid] and Yes(Osi.HasLineOfSight(n.guid, char))
+            and (not Economy() or loud == "shout" or IsOpening(text, n.guid) or JustBarked(n.guid) and IsRetort(text)) then return n end
     end
     return nil
 end
@@ -193,6 +196,9 @@ function HandleNpc(guid, w, a)
     if w.kind == "overheard" then return act(guid, char, a, w) end
     for _, l in ipairs(talk.lines) do AddTurn(guid, l.name .. ": " .. l.text) end
     AddTurn(guid, NameOf(guid) .. ": " .. say)
+    local known = StateOf(guid)
+    known.talked = known.talked or {}
+    if #talk.lines > 0 then for _, c in ipairs(chars) do known.talked[c] = true end end
     local wasHot = StateOf(guid).warned
     if type(a.remember) == "string" and a.remember ~= "" then
         AddFact(guid, a.remember)

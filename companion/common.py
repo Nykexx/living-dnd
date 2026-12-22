@@ -14,7 +14,10 @@ DEFAULTS = {
          "url": "https://openrouter.ai/api/v1/chat/completions"},
         {"name": "DeepSeek", "api_key": "", "model": "deepseek-flash", "min_interval_sec": 0,
          "url": "https://api.deepseek.com/chat/completions"},
-        {"name": "Gemini", "api_key": "", "model": "gemini-flash-lite-latest", "min_interval_sec": 4,
+        # Ключ Google впишите в обе строки: дневной лимит у каждой модели свой.
+        {"name": "Gemini 1", "api_key": "", "model": "gemini-3.5-flash-lite", "per_minute": 10,
+         "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"},
+        {"name": "Gemini 2", "api_key": "", "model": "gemini-3.1-flash-lite", "per_minute": 10,
          "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"},
         {"name": "Groq", "api_key": "", "model": "openai/gpt-oss-120b", "min_interval_sec": 2,
          "url": "https://api.groq.com/openai/v1/chat/completions"},

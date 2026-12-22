@@ -143,13 +143,14 @@ class Game:
         self.out, self.inp = common.Outbox(self.dir / "res.json"), common.Inbox(self.dir / "req.json")
         self.inp.poll()
 
-    def server(self):
+    def server(self, economy=False):
         self.lua.globals().users[65537] = HERO
         self.lua.globals().users[131073] = PAL
         for g, n, x, pl, t in [(HERO, "Тав", 0, True, None), (PAL, "Лия", 1, True, None), (GOB, "Гоблин Брак", 5, None, None)]:
             self.lua.globals().person(g, n, x, pl, t)
         self.lua.execute((LUA / "BootstrapServer.lua").read_text("utf-8"))
         self.lua.globals().subs.SessionLoaded()
+        self.lua.globals().Vars().economy = economy
         return self
 
     def no_hails(self, guid):
@@ -345,7 +346,7 @@ def test_pak_readable():
     for i in range(n):
         name, lo, hi, part, fl, sz, un = struct.unpack_from("<256sIHBBII", table, i * 272)
         names[name.rstrip(b"\0").decode()] = d[lo:lo + sz]
-    assert names["Mods/LivingDnD/meta.lsx"] == (ROOT / "mod/Mods/LivingDnD/meta.lsx").read_bytes() and n == 13
+    assert names["Mods/LivingDnD/meta.lsx"] == (ROOT / "mod/Mods/LivingDnD/meta.lsx").read_bytes() and n == 14
 
 
 GOB2, BOSS = "20000000-0000-0000-0000-000000000003", "20000000-0000-0000-0000-000000000004"
@@ -731,3 +732,52 @@ def test_thinking_is_off_and_dropped_only_on_400():
         assert g.said()[0]["text"] == "Ну?" and g.brain.used["calls"] == 1
     finally:
         del brain.THINKING_OFF[host]
+
+
+def test_economy_barks_without_ai():
+    g = Game().server(economy=True)
+    g.lua.globals().people[HERO].race = "Dwarf"
+    g.lua.globals().Vars().looks[HERO] = "Жирный, усатый"
+    g.lua.globals().Vars().looks[PAL] = "Жирный, усатый"
+    seen = set()
+    for i in range(12):
+        g.lua.globals().StateOf(GOB).noticed = None
+        g.lua.globals().die = i
+        assert g.turn(100000) == []
+        seen |= {m["text"] for m in g.said() if m["kind"] == "npc"}
+    assert seen and all("%s" not in t for t in seen)
+    assert any("жирный" in t.lower() or "усатый" in t.lower() for t in seen), seen
+
+
+def test_economy_reply_to_hail_goes_to_ai_and_chatter_does_not():
+    g = Game().server(economy=True)
+    g.speak("Пойдём потом направо, там сундук"), g.speak("Угу, полечи меня", user=131072)
+    assert g.turn() == []
+    g.turn(7000)
+    reply("А ты чего хотел?"), g.speak("Чё сказал?")
+    r = g.turn()
+    assert len(r) == 1 and any("Гоблин Брак:" in t for t in r[0]["turns"])
+    reply("Дорого!"), g.speak("А если скидку?")  # разговор уже идёт, приветствие не нужно
+    assert len(g.turn()) == 1
+    g.lua.globals().advance(70000)
+    g.speak("Направо или налево?")
+    assert g.turn() == []
+    reply(), g.speak("Здравствуйте, хозяин")
+    assert len(g.turn()) == 1
+
+
+def test_economy_guard_arrests_naked_without_ai():
+    g = Game().server(economy=True)
+    g.add(GOB, "Стражник Олаф", 3, tpl="DEN_Guard")
+    g.lua.globals().people[HERO].naked = True
+    assert g.turn(7000) == [] and "арестован" in g.info()
+
+
+def test_per_minute_limit_switches_provider():
+    g = Game()
+    a, b = g.brain.providers
+    a["per_minute"] = 2
+    for _ in range(3):
+        reply()
+        g.brain.think("s", "u")
+    assert [m["model"] for m in Fake.seen[-3:]] == ["A", "A", "B"]

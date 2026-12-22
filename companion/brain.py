@@ -134,12 +134,19 @@ class Brain:
     def __init__(self, cfg):
         self.cfg, self.lock, self.lore = cfg, threading.Lock(), load_lore()
         self.used = {"calls": 0, "in": 0, "out": 0}
-        self.providers = [dict(p, last=0.0, until=0.0, fails=0) for p in active_providers(cfg)]
+        self.providers = [dict(p, sent=[], last=0.0, until=0.0, fails=0) for p in active_providers(cfg)]
 
     def request(self, p, messages, json_mode, thinking_off=True):
         wait = p["last"] + p.get("min_interval_sec", 0) - time.monotonic()
+        # минутный лимит: короткие очереди запросов идут сразу, ждём только при переборе
+        p["sent"] = [t for t in p["sent"] if time.monotonic() - t < 60]
+        if len(p["sent"]) >= p.get("per_minute", 10 ** 6):
+            wait = max(wait, p["sent"][0] + 60 - time.monotonic())
+        if wait > 8:
+            raise LLMError("минутный лимит", wait)
         if wait > 0:
             time.sleep(wait)
+        p["sent"].append(time.monotonic())
         p["last"] = time.monotonic()
         body = {"model": p["model"], "messages": messages, "temperature": 0.7, "max_tokens": 1500}
         if json_mode:

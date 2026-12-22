@@ -1,6 +1,6 @@
 -- ИИ-мастер пишет текстом и не трогает рассказчика игры.
 local lastStory = -math.huge
-local STORY_EVERY_MS = 300000
+local STORY_EVERY_MS, ECO_STORY_MS = 300000, 1800000
 
 local function request(char, kind, extra)
     local near = {}
@@ -26,7 +26,7 @@ function ForMaster(char, text)
 end
 
 function MasterStory(what)
-    if Vars().masterSilent or Waiting.master or Now() - lastStory < STORY_EVERY_MS then return end
+    if Vars().masterSilent or Waiting.master or Now() - lastStory < (Economy() and ECO_STORY_MS or STORY_EVERY_MS) then return end
     local char = Bare(Osi.GetHostCharacter())
     if not char or Yes(Osi.IsSpeakerReserved(char)) then return end
     lastStory = Now()
