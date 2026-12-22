@@ -61,8 +61,8 @@ function NickFor(guid, char)
     return pick(options)
 end
 
-local function bark(guid, text)
-    SayAs(guid, text)
+local function bark(guid, text, mood)
+    SayAs(guid, text, mood)
     AddTurn(guid, NameOf(guid) .. ": " .. text) -- ИИ будет знать, что NPC уже сказал
 end
 local barkedAt = {}
@@ -72,21 +72,21 @@ function BarkHail(guid, char)
     local f = female(char)
     local friend = RaceBias(RaceOf(guid), RaceOf(char)) > 0 or Attitude(guid, char) >= 3
     if friend and Osi.Random(2) == 0 then -- свои тоже подкалывают, но через раз
-        return bark(guid, capital(string.format(pick(KIND), NameOf(char))))
+        return bark(guid, capital(string.format(pick(KIND), NameOf(char))), "радостно, громко окликая")
     end
     local list = f and pool(HAIL_F, HAIL_SWEAR_F) or pool(HAIL, HAIL_SWEAR)
-    bark(guid, capital(string.format(pick(list), NickFor(guid, char))))
+    bark(guid, capital(string.format(pick(list), NickFor(guid, char))), "грубо и насмешливо, окликая через улицу")
 end
 function BarkNaked(guid, char)
     barkedAt[guid] = Now()
-    bark(guid, pick(female(char) and pool(NAKED_F, NAKED_SWEAR_F) or pool(NAKED, NAKED_SWEAR)))
+    bark(guid, pick(female(char) and pool(NAKED_F, NAKED_SWEAR_F) or pool(NAKED, NAKED_SWEAR)), "в шоке, возмущённо")
 end
 local lastBark = -math.huge
 function BarkEvent(guid, risen)
     if Now() - lastBark < 25000 or not MayInitiate() then return end
     lastBark = Now()
     Initiated()
-    bark(guid, pick(risen and pool(RISE, RISE_SWEAR) or pool(KILL, KILL_SWEAR)))
+    bark(guid, pick(risen and pool(RISE, RISE_SWEAR) or pool(KILL, KILL_SWEAR)), "в ужасе, вскрикивая")
 end
 
 -- Начало разговора узнаём сами, без ИИ: болтовня игроков между собой запросов не тратит.

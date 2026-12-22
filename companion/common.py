@@ -37,6 +37,9 @@ DEFAULTS = {
     "mute_mic_while_npc_speaks": True,
     "tts": True,
     "voice_volume": 1.0,
+    # Живая озвучка с эмоциями: свой ключ Google AI Studio у каждого игрока. Хосту можно не вписывать, возьмётся ключ ИИ.
+    "voice_api_key": "",
+    "voice_models": ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"],
     "voices": {"male": ["ru_RU-dmitri-medium", "ru_RU-ruslan-medium", "ru_RU-denis-medium"],
                "female": ["ru_RU-irina-medium"]},
 }

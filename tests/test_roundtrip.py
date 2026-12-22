@@ -997,3 +997,57 @@ def test_naked_arrest_ignores_the_timer():
     g.lua.globals().people[HERO].naked = True
     g.turn(7000)
     assert "арестован" in g.info()
+
+
+class FakeTts(BaseHTTPRequestHandler):
+    seen, plan = [], []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeTts.seen.append((self.path, self.headers["x-goog-api-key"], body))
+        code, payload = FakeTts.plan.pop(0)
+        self.send_response(code)
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *a):
+        pass
+
+
+def sse(mime, *chunks):
+    import base64
+    return b"".join(b"data: " + json.dumps({"candidates": [{"content": {"parts": [
+        {"inlineData": {"mimeType": mime, "data": base64.b64encode(c).decode()}}]}}]}).encode() + b"\r\n\r\n" for c in chunks)
+
+
+def test_live_voice():
+    import io
+    import wave
+
+    import live_voice
+    import pytest
+    s = HTTPServer(("127.0.0.1", 0), FakeTts)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    v = live_voice.LiveVoice("K", ["one", "two"], f"http://127.0.0.1:{s.server_port}/{{}}")
+    msg = {"npc": "n", "gender": "Female", "race": "goblin", "mood": "испуганно", "text": "Ай!"}
+    f = io.BytesIO()
+    with wave.open(f, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(24000), w.writeframes(b"\1\0" * 10)
+    FakeTts.plan[:] = [(429, b'{"quotaId": "RequestsPerDay"}'), (200, sse("audio/L16; rate=16000", b"\1\0", b"\2\0"))]
+    assert list(v.stream(msg)) == [(16000, b"\1\0"), (16000, b"\2\0")]
+    path, key, body = FakeTts.seen[-1]
+    text = body["contents"][0]["parts"][0]["text"]
+    assert path == "/two" and key == "K" and "испуганно" in text and "гоблин" in text and text.endswith("Ай!")
+    assert body["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] in live_voice.FEMALE
+    FakeTts.plan[:] = [(200, sse("audio/wav", f.getvalue()))]  # первая модель на паузе из-за дневного лимита
+    assert list(v.stream(msg)) == [(24000, b"\1\0" * 10)]
+    FakeTts.plan[:] = [(200, b"")]
+    with pytest.raises(live_voice.NoVoice):
+        list(v.stream(msg))
+
+
+def test_mood_reaches_the_speaker():
+    g = Game().server()
+    reply("Не бей!", mood="испуганно"), g.speak("Привет"), g.turn()
+    m = [m for m in g.said() if m["kind"] == "npc"][0]
+    assert m["mood"] == "испуганно" and m["race"] == "human"

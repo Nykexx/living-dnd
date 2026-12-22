@@ -68,7 +68,9 @@ action: null или одно действие из списка allowed:
 interject: null или {"name": "имя из others", "say": "короткая реплика"}: редко, если другому точно есть что вставить.
 skill для check: Persuasion, Deception, Intimidation, Performance, Insight.
 
-{"ignore": false, "say": "", "severity": 0, "immediate": false, "line": номер реплики, вызвавшей реакцию, "check": null или {"skill": "", "ability": "", "dc": 15, "goal": "чего добивается игрок"}, "action": null или {"type": "", "amount": 0}, "remember": "один важный факт или пустая строка", "rumor": false, "quest": null, "interject": null}
+mood: как звучит реплика, 2-5 слов для актёра: "испуганно, срывающимся голосом", "с ехидной усмешкой", "устало и зло", "шёпотом".
+
+{"ignore": false, "say": "", "mood": "", "severity": 0, "immediate": false, "line": номер реплики, вызвавшей реакцию, "check": null или {"skill": "", "ability": "", "dc": 15, "goal": "чего добивается игрок"}, "action": null или {"type": "", "amount": 0}, "remember": "один важный факт или пустая строка", "rumor": false, "quest": null, "interject": null}
 rumor: true, если такой факт NPC разболтает другим."""
 
 MASTER = COMMON + """

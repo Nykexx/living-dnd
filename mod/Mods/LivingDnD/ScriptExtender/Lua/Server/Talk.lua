@@ -135,8 +135,9 @@ function AskNpc(guid, talk, extra)
     Ask(guid, req, { talk = talk, allowed = allowed, others = others, success = extra and extra.success, violent = extra and extra.violent, deed = extra and extra.deed })
 end
 
-function SayAs(guid, text)
-    Tell({ kind = "npc", npc = guid, name = NameOf(guid), gender = Osi.GetGender(guid, 1), text = Cut(text, 1500) })
+function SayAs(guid, text, mood)
+    Tell({ kind = "npc", npc = guid, name = NameOf(guid), gender = Osi.GetGender(guid, 1), race = RaceOf(guid),
+        mood = type(mood) == "string" and Cut(mood, 160) or nil, text = Cut(text, 1500) })
 end
 
 local function act(guid, char, a, w)
@@ -206,7 +207,7 @@ function HandleNpc(guid, w, a)
         if w.allowed.report then act(guid, char, a, w) end
         return
     end
-    if say ~= "" then SayAs(guid, say) end
+    if say ~= "" then SayAs(guid, say, a.mood) end
     if Focus.npc == guid and w.kind ~= "overheard" then Focus.ignored = 0 end
     if w.kind == "overheard" then return act(guid, char, a, w) end
     for _, l in ipairs(talk.lines) do AddTurn(guid, l.name .. ": " .. l.text) end

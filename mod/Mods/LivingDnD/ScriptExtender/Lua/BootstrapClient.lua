@@ -54,7 +54,7 @@ Channels.Say:SetHandler(function(d)
     if d.text and d.text ~= "" then
         show((d.name and (d.name .. ": ") or "") .. d.text, d.kind == "master")
         if d.kind == "npc" then
-            voice.send({ name = d.name, text = d.text, npc = d.npc, gender = d.gender })
+            voice.send({ name = d.name, text = d.text, npc = d.npc, gender = d.gender, race = d.race, mood = d.mood })
         end
     end
 end)

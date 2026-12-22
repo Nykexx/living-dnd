@@ -121,6 +121,14 @@ class Listener(threading.Thread):
                     self.out.send({"speaking": False})
 
 
+def own_gemini_key(cfg):
+    """У хоста ключ Google уже вписан для ИИ, второй раз просить не нужно."""
+    for p in cfg["providers"]:
+        if p.get("api_key") and "generativelanguage.googleapis.com" in p["url"]:
+            return p["api_key"]
+    return ""
+
+
 class Speaker(threading.Thread):
     def __init__(self, cfg):
         super().__init__(daemon=True)
@@ -129,6 +137,10 @@ class Speaker(threading.Thread):
         self.voices, self.loaded, self.jobs = cfg["voices"], {}, queue.Queue()
         self.volume = cfg["voice_volume"]
         self.busy = threading.Event()
+        self.live = None
+        if cfg.get("voice_api_key") or own_gemini_key(cfg):
+            from live_voice import LiveVoice
+            self.live = LiveVoice(cfg.get("voice_api_key") or own_gemini_key(cfg), cfg["voice_models"])
 
     def pick(self, npc, gender):
         """У каждого NPC постоянный голос и темп."""
@@ -139,11 +151,34 @@ class Speaker(threading.Thread):
     def say(self, msg):
         self.jobs.put(msg)
 
+    def play_live(self, sd, msg):
+        from live_voice import NoVoice
+        out = None
+        try:
+            for rate, data in self.live.stream(msg):
+                if out is None:
+                    self.busy.set()
+                    out = sd.OutputStream(samplerate=rate, channels=1, dtype="float32")
+                    out.start()
+                data = data[:len(data) // 2 * 2]
+                out.write((np.frombuffer(data, "<i2").astype(np.float32) / 32768 * self.volume).reshape(-1, 1))
+            return out is not None
+        except NoVoice as e:
+            print("Живая озвучка недоступна, говорит запасной голос:", e)
+            return False
+        finally:
+            if out is not None:
+                out.stop()
+                out.close()
+
     def run(self):
         import sounddevice as sd
         while True:
             msg = self.jobs.get()
             try:
+                if self.live and self.play_live(sd, msg):
+                    time.sleep(0.2)
+                    continue
                 name, speed = self.pick(msg.get("npc"), msg.get("gender"))
                 if name not in self.loaded:
                     self.loaded[name] = self.PiperVoice.load(HERE / "voices" / f"{name}.onnx")

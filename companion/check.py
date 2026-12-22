@@ -53,7 +53,22 @@ def main():
         step("ИИ " + p["name"], lambda p=p: ai(p))
     if not active_providers(cfg):
         print("[  - ] ИИ: ключей нет, это нормально для всех, кроме хоста")
-    step("Голоса", voices)
+    def live():
+        from live_voice import LiveVoice
+        from voice import own_gemini_key
+        key = cfg.get("voice_api_key") or own_gemini_key(cfg)
+        if not key:
+            return "ключа нет, будет запасной голос"
+        t, size = time.time(), 0
+        first = None
+        for _, data in LiveVoice(key, cfg["voice_models"]).stream({"npc": "x", "gender": "Male", "race": "goblin",
+                                                                   "mood": "испуганно", "text": "Только не бей!"}):
+            first = first or time.time() - t
+            size += len(data)
+        return f"{size / 48000:.1f} с звука, начало через {first:.1f} с"
+
+    step("Живая озвучка", live)
+    step("Запасные голоса", voices)
     step("Микрофон и распознавание", hearing)
 
 
