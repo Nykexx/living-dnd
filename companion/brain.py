@@ -6,6 +6,7 @@ import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
 
@@ -125,12 +126,17 @@ REASONS = {401: "неверный API-ключ", 402: "нужна оплата �
            404: "нет такой модели", 429: "лимит запросов"}
 
 
+# Размышления модели оплачиваются как ответ и задерживают реплику, поэтому выключены.
+THINKING_OFF = {"api.deepseek.com": {"thinking": {"type": "disabled"}}, "openrouter.ai": {"reasoning": {"enabled": False}}}
+
+
 class Brain:
     def __init__(self, cfg):
         self.cfg, self.lock, self.lore = cfg, threading.Lock(), load_lore()
+        self.used = {"calls": 0, "in": 0, "out": 0}
         self.providers = [dict(p, last=0.0, until=0.0, fails=0) for p in active_providers(cfg)]
 
-    def request(self, p, messages, json_mode):
+    def request(self, p, messages, json_mode, thinking_off=True):
         wait = p["last"] + p.get("min_interval_sec", 0) - time.monotonic()
         if wait > 0:
             time.sleep(wait)
@@ -138,20 +144,36 @@ class Brain:
         body = {"model": p["model"], "messages": messages, "temperature": 0.7, "max_tokens": 1500}
         if json_mode:
             body["response_format"] = {"type": "json_object"}
+        if thinking_off:
+            body.update(THINKING_OFF.get(urllib.parse.urlsplit(p["url"]).hostname, {}))
         req = urllib.request.Request(p["url"], json.dumps(body).encode(), {
             "Content-Type": "application/json", "User-Agent": "living-dnd", "Authorization": "Bearer " + p["api_key"]})
         with urllib.request.urlopen(req, timeout=20) as r:
-            return parse_json(json.load(r)["choices"][0]["message"]["content"])
+            data = json.load(r)
+        self.count(data.get("usage"))
+        return parse_json(data["choices"][0]["message"]["content"])
+
+    def count(self, usage):
+        usage, u = usage or {}, self.used
+        u["calls"] += 1
+        u["in"] += usage.get("prompt_tokens") or 0
+        u["out"] += usage.get("completion_tokens") or 0
+        if u["calls"] % 50 == 0:
+            print(f"Расход с запуска: {u['calls']} запросов, токенов {u['in']} на входе и {u['out']} на выходе.")
 
     def call(self, p, messages):
-        error, json_mode = "", True
-        for _ in range(2):
+        error, json_mode, thinking_off, bad = "", True, True, 0
+        while bad < 2:
             try:
-                return self.request(p, messages, json_mode)
+                return self.request(p, messages, json_mode, thinking_off)
             except urllib.error.HTTPError as e:
                 error = REASONS.get(e.code, f"HTTP {e.code}")
                 if e.code == 400 and json_mode:
                     json_mode = False  # модель не знает режима JSON
+                    continue
+                elif e.code == 400 and thinking_off:
+                    thinking_off = False  # модель не умеет без размышлений
+                    continue
                 elif e.code in (401, 402, 403, 404):
                     raise LLMError(error, 3600) from e
                 elif e.code == 429:
@@ -159,6 +181,7 @@ class Brain:
                     raise LLMError(error, min(1800, 30 * 4 ** (p["fails"] - 1))) from e
             except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
                 error = str(e)
+            bad += 1
         raise LLMError(error, 15)
 
     def think(self, system, user):

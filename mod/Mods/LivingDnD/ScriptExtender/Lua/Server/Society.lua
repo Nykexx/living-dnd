@@ -101,8 +101,8 @@ local function teleport(char, p) Osi.TeleportToPosition(char, p.x, p.y, p.z, "",
 function Arrest(guid, char)
     local fine = 25 * math.max(1, Osi.GetLevel(char) or 1)
     arrests[char] = { npc = guid, at = Now(), fine = fine }
-    Tell({ kind = "info", text = string.format("%s арестован! F7: заплатить штраф %d зм. Или договоритесь со стражей за 30 секунд.",
-        NameOf(char), fine) })
+    Tell({ kind = "info", text = string.format("%s арестован! F7: заплатить штраф %d зм. Или договоритесь за 30 секунд, иначе %s.",
+        NameOf(char), fine, loadCells()[Osi.GetRegion(char)] and "тюрьма" or "бой") })
 end
 function FineFor(char)
     local a = arrests[char] or Vars().jail[char]
@@ -120,13 +120,33 @@ function ReleaseBy(guid, char) -- стражника уговорили
     if a and (a.npc == guid or IsGuard(guid)) then Release(char, "стража передумала") end
 end
 
+-- Тюрьмы в этой локации нет, штраф не уплачен: стража берётся за оружие.
+-- Сюжетный стражник сам не нападает, вместо него это делает обычный, если он рядом.
+local function resist(char, guard)
+    Vars().wanted[char] = "сопротивление аресту"
+    Deed(char, "Сопротивление аресту", "отказывается подчиниться страже", true)
+    local fighter = not IsProtected(guard) and guard or nil
+    if not fighter then
+        for _, n in ipairs(Near(guard, 25)) do
+            if IsGuard(n.guid) and not IsProtected(n.guid) then fighter = n.guid break end
+        end
+    end
+    if fighter then
+        Tell({ kind = "info", text = NameOf(fighter) .. " хватается за оружие!" })
+        StartFight(fighter, char)
+    else
+        RaiseAlarm(guard, char, false)
+        ChangeAttitude(guard, char, -3)
+    end
+end
+
 local function lockUp(char, a)
     local region, x, y, z = Osi.GetRegion(char), Osi.GetPosition(char)
-    local here, cell = { x = x, y = y, z = z }, loadCells()[region]
-    local spot = cell or here
-    Vars().jail[char] = { x = spot.x, y = spot.y, z = spot.z, back = cell and here or nil, region = region, left = JAIL_SECONDS,
-        npc = a.npc, fine = a.fine }
-    if cell then teleport(char, cell) end
+    local cell = loadCells()[region]
+    if not cell then return resist(char, a.npc) end
+    Vars().jail[char] = { x = cell.x, y = cell.y, z = cell.z, back = { x = x, y = y, z = z }, region = region,
+        left = JAIL_SECONDS, npc = a.npc, fine = a.fine }
+    teleport(char, cell)
     Deed(char, "Аресты", "попадает под стражу", true)
     Tell({ kind = "info", text = string.format("%s под стражей на %d минуты. Штраф: F7. Можно уговорить стражника или сказать: "
         .. "\"Мастер, я вскрываю замок\".", NameOf(char), JAIL_SECONDS // 60) })

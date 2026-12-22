@@ -125,6 +125,7 @@ class Game:
     """Сервер игры и программа хоста, общающиеся через настоящие файлы."""
 
     def __init__(self):
+        Fake.replies.clear(), Fake.codes.clear()
         self.dir = Path(tempfile.mkdtemp())
         lua = self.lua = LuaRuntime(unpack_returned_tuples=True)
         g = lua.globals()
@@ -598,9 +599,13 @@ def test_race_bias_moves_prices():
     assert bias("dwarf", "elf") == -1 and bias("human", "drow") == -2 and bias("gnome", "halfling") == 2
 
 
-def guard_game():
+def guard_game(cell=True, tpl="DEN_Guard"):
     g = Game().server()
-    g.add(GOB, "Стражник Олаф", 3, tpl="DEN_Guard")
+    if cell:
+        x = g.lua.globals().people[PAL].e.Transform.Transform.Translate
+        x[1] = 80
+        g.lua.globals().MarkCell(PAL)
+    g.add(GOB, "Стражник Олаф", 3, tpl=tpl)
     g.no_hails(GOB)
     g.lua.globals().people[HERO].naked = True
     reply("Ты где штаны потерял?!", 1)
@@ -623,8 +628,6 @@ def test_naked_arrest_jail_and_term():
 
 def test_marked_cell_fine_and_return():
     g = guard_game()
-    g.lua.globals().people[PAL].e.Transform.Transform.Translate[1] = 80
-    g.lua.globals().MarkCell(PAL)
     g.lua.globals().advance(32000)
     pos = lambda: g.lua.globals().people[HERO].e.Transform.Transform.Translate[1]
     assert pos() == 80
@@ -695,3 +698,36 @@ def test_stranger_hails_once():
     first = g.turn(7000)
     assert first[0]["kind"] == "event" and "окликает" in first[0]["what"]
     assert len(g.turn(130000)) <= 1 and g.turn(130000) == []  # по разу на каждого героя
+
+
+def test_no_cell_means_fine_or_fight():
+    g = guard_game(cell=False)
+    g.lua.globals().advance(32000)
+    assert g.fights()[-1] == ["combat", GOB, HERO] and not g.lua.globals().PersistentVars.jail[HERO]
+    g = guard_game(cell=False)
+    g.lua.globals().Channels.Speech.h(g.lua.table_from({"confirm": True}), 65536)
+    g.lua.globals().advance(32000)
+    assert g.fights() == [] and g.lua.globals().gold == 475
+
+
+def test_story_guard_sends_ordinary_one():
+    g = guard_game(cell=False, tpl="S_DEN_Guard")
+    g.add(GOB2, "Стражник Пек", 8, tpl="DEN_Guard_B")
+    g.lua.globals().advance(32000)
+    assert g.fights()[-1] == ["combat", GOB2, HERO]
+
+
+def test_thinking_is_off_and_dropped_only_on_400():
+    import brain
+    g = Game().server()
+    host = "127.0.0.1"
+    brain.THINKING_OFF[host] = {"thinking": {"type": "disabled"}}
+    try:
+        n = len(Fake.seen)
+        Fake.codes[:] = [400, 400]
+        reply("Ну?"), g.speak("Привет"), g.turn()
+        sent = Fake.seen[n:]
+        assert [("response_format" in b, "thinking" in b) for b in sent] == [(True, True), (False, True), (False, False)]
+        assert g.said()[0]["text"] == "Ну?" and g.brain.used["calls"] == 1
+    finally:
+        del brain.THINKING_OFF[host]

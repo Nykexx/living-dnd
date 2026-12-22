@@ -10,16 +10,18 @@ KEEP = 30
 DEFAULTS = {
     # Используются только сервисы с ключом, сверху вниз. Лимит кончился: берётся следующий.
     "providers": [
+        {"name": "Qwen (OpenRouter)", "api_key": "", "model": "qwen/qwen3.7-flash", "min_interval_sec": 0,
+         "url": "https://openrouter.ai/api/v1/chat/completions"},
+        {"name": "DeepSeek", "api_key": "", "model": "deepseek-flash", "min_interval_sec": 0,
+         "url": "https://api.deepseek.com/chat/completions"},
         {"name": "Gemini", "api_key": "", "model": "gemini-flash-lite-latest", "min_interval_sec": 4,
          "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"},
         {"name": "Groq", "api_key": "", "model": "openai/gpt-oss-120b", "min_interval_sec": 2,
          "url": "https://api.groq.com/openai/v1/chat/completions"},
-        {"name": "OpenRouter", "api_key": "", "model": "openrouter/free", "min_interval_sec": 3,
+        {"name": "OpenRouter free", "api_key": "", "model": "openrouter/free", "min_interval_sec": 3,
          "url": "https://openrouter.ai/api/v1/chat/completions"},
         {"name": "Mistral", "api_key": "", "model": "mistral-small-latest", "min_interval_sec": 1.1,
          "url": "https://api.mistral.ai/v1/chat/completions"},
-        {"name": "DeepSeek", "api_key": "", "model": "deepseek-flash", "min_interval_sec": 0,
-         "url": "https://api.deepseek.com/chat/completions"},
     ],
     # Как NPC видят вашего героя, например: "толстый, усатый, вечно пьяный". У каждого игрока своё.
     "my_look": "",
