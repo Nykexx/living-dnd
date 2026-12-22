@@ -83,8 +83,9 @@ function BarkNaked(guid, char)
 end
 local lastBark = -math.huge
 function BarkEvent(guid, risen)
-    if Now() - lastBark < 25000 or not QuietNow() then return end
+    if Now() - lastBark < 25000 or not MayInitiate() then return end
     lastBark = Now()
+    Initiated()
     bark(guid, pick(risen and pool(RISE, RISE_SWEAR) or pool(KILL, KILL_SWEAR)))
 end
 

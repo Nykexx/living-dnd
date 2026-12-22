@@ -240,7 +240,8 @@ function HandleNpc(guid, w, a)
     if #talk.lines > 0 and Focus.npc == guid and IsFarewell(Lower(talk.lines[#talk.lines].text)) then ClearFocus() end
     local i = a.interject
     local other = type(i) == "table" and w.others[i.name]
-    if other and type(i.say) == "string" and i.say ~= "" and CanTalk(other) then
+    if other and type(i.say) == "string" and i.say ~= "" and CanTalk(other)
+        and (RareMs() == 0 or MayInterject()) then
         SayAs(other, i.say)
         AddTurn(other, NameOf(other) .. ": " .. i.say)
     end

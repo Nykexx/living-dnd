@@ -49,7 +49,7 @@ local function notice(onlyNaked)
                     local g, key = n.guid, (naked and "naked" or "hail") .. char
                     local s = StateOf(g)
                     s.noticed = s.noticed or {}
-                    if not COMPANIONS[g] and not s.noticed[key] and not Yes(Osi.IsEnemy(g, char)) and not Yes(Osi.IsInCombat(g))
+                    if not COMPANIONS[g] and not s.noticed[key] and (MayInitiate() or (naked and CanArrest(g, char))) and not Yes(Osi.IsEnemy(g, char)) and not Yes(Osi.IsInCombat(g))
                         and Yes(Osi.HasLineOfSight(g, char)) then
                         local what = naked and (NameOf(char) .. " расхаживает при всех без одежды")
                             or ("мимо проходит " .. NameOf(char) .. ", и NPC сам его окликает, зацепившись за внешность")
@@ -58,6 +58,7 @@ local function notice(onlyNaked)
                             if naked then BarkNaked(g, char) else BarkHail(g, char) end
                             if CanArrest(g, char) then Arrest(g, char) end
                         end
+                        if eco then Initiated() end
                         if eco or Comment(g, char, char, { kind = "event", what = what }) then
                             s.noticed[key] = true
                             SetFocus(g, eco)

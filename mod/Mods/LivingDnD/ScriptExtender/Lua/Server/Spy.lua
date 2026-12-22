@@ -8,7 +8,7 @@ local function worthThinking(s)
     if not Economy() then return true end
     local words = 0
     for _, l in ipairs(s.lines) do for _ in string.gmatch(l.text, "%S+") do words = words + 1 end end
-    return words >= ECO_WORDS and Now() - lastSpy >= ECO_EVERY_MS
+    return words >= ECO_WORDS and Now() - lastSpy >= math.max(ECO_EVERY_MS, RareMs())
 end
 
 function Overhear(char, heard, partner, text)

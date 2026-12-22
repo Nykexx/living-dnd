@@ -43,3 +43,22 @@ end
 function QuietNow()
     return not FocusActive(20000) and next(Pending) == nil and not DialogBusy() and not NativeDialog()
 end
+
+-- Редко, но метко: один таймер на всё, что мир говорит без спроса (оклики, комментарии, рассказы мастера).
+-- Разговоры, которые начали сами игроки, он не ограничивает.
+local FIRST_MS = 120000
+local lastInitiative
+function RareMs() return Economy() and (tonumber(Vars().rare) or 8) * 60000 or 0 end
+function MayInitiate()
+    local gap = RareMs()
+    if gap == 0 then return QuietNow() end
+    lastInitiative = lastInitiative or Now() - gap + FIRST_MS -- после загрузки тоже не сразу
+    return Now() - lastInitiative >= gap and QuietNow()
+end
+function Initiated() lastInitiative = Now() end
+local lastInterject = -math.huge
+function MayInterject() -- встрять в чужой разговор
+    if Now() - lastInterject < RareMs() then return false end
+    lastInterject = Now()
+    return true
+end

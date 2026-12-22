@@ -146,7 +146,7 @@ class Game:
         self.out, self.inp = common.Outbox(self.dir / "res.json"), common.Inbox(self.dir / "req.json")
         self.inp.poll()
 
-    def server(self, economy=False):
+    def server(self, economy=False, rare=0):
         self.lua.globals().users[65537] = HERO
         self.lua.globals().users[131073] = PAL
         for g, n, x, pl, t in [(HERO, "Тав", 0, True, None), (PAL, "Лия", 1, True, None), (GOB, "Гоблин Брак", 5, None, None)]:
@@ -154,6 +154,7 @@ class Game:
         self.lua.execute((LUA / "BootstrapServer.lua").read_text("utf-8"))
         self.lua.globals().subs.SessionLoaded()
         self.lua.globals().Vars().economy = economy
+        self.lua.globals().Vars().rare = rare
         return self
 
     def no_hails(self, guid):
@@ -971,3 +972,28 @@ def test_farewell_ends_dialogue():
     reply("Бывай"), g.speak("Ну всё, хозяин, до свидания"), g.turn()
     g.speak("Пойдём налево?")
     assert g.turn() == []
+
+
+def test_world_speaks_rarely_but_players_any_time():
+    g = Game().server(economy=True, rare=None)
+    L = g.lua.globals()
+    for i in range(12):
+        L.person(f"3000000{i:x}-0000-0000-0000-000000000001", f"Житель{i}", 3, None, "X")
+    heard = 0
+    for i in range(60):  # час прогулки по людной улице, с убийствами
+        if i % 5 == 0:
+            g.fire("KilledBy", GOB2 if GOB2 in L.people else GOB, None, HERO, 0)
+        assert g.turn(60000) == []
+        heard += len(talkers(g))
+    assert 5 <= heard <= 8
+    for _ in range(3):
+        reply("Ну?"), g.speak("Привет, гоблин")
+        assert len(g.turn()) == 1
+
+
+def test_naked_arrest_ignores_the_timer():
+    g = Game().server(economy=True, rare=None)
+    g.add(GOB, "Стражник Олаф", 3, tpl="DEN_Guard")
+    g.lua.globals().people[HERO].naked = True
+    g.turn(7000)
+    assert "арестован" in g.info()

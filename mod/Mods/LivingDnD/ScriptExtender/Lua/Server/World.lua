@@ -4,8 +4,9 @@ local corpses = {}
 
 function Comment(guid, char, actor, extra)
     if Now() - lastComment < (Economy() and ECO_COMMENT_MS or COMMENT_EVERY_MS)
-        or (Focus.npc ~= guid and not QuietNow()) or Waiting[guid] or Pending[guid] then return false end
+        or ((Focus.npc ~= guid or RareMs() > 0) and not MayInitiate()) or Waiting[guid] or Pending[guid] then return false end
     lastComment = Now()
+    Initiated()
     AskNpc(guid, { lines = {}, chars = { char } }, extra)
     Waiting[guid].actor = actor
     return true

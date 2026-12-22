@@ -101,10 +101,11 @@ local function actOn(guid, w, a)
 end
 
 function MasterStory(what)
-    if Vars().masterSilent or Waiting.master or not QuietNow() or Now() - lastStory < (Economy() and ECO_STORY_MS or STORY_EVERY_MS) then return end
+    if Vars().masterSilent or Waiting.master or not MayInitiate() or Now() - lastStory < (Economy() and ECO_STORY_MS or STORY_EVERY_MS) then return end
     local char = Bare(Osi.GetHostCharacter())
     if not char or Yes(Osi.IsSpeakerReserved(char)) then return end
     lastStory = Now()
+    Initiated()
     request(char, "narrate", { text = what })
 end
 

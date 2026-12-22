@@ -81,6 +81,10 @@ Ext.RegisterConsoleCommand("dnd_economy", function(_, value)
     Vars().economy = value ~= "off"
     Log("экономный режим: " .. tostring(Economy()))
 end)
+Ext.RegisterConsoleCommand("dnd_rare", function(_, minutes)
+    Vars().rare = math.max(0, math.min(120, tonumber(minutes) or 8))
+    Log("мир сам заговаривает не чаще, чем раз в " .. Vars().rare .. " мин")
+end)
 Ext.RegisterConsoleCommand("dnd_swear", function(_, value)
     Vars().noSwear = value == "off"
     Log("мат в выкриках: " .. tostring(value ~= "off"))
